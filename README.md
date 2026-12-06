@@ -306,6 +306,10 @@ print(report.overall_state, report.priority_order)
 
 Run the real multicore workload, power, and thermal simulation with `python -m examples.thermal_intelligence_demo`. Individual demos are `examples.thermal_risk_demo`, `examples.temperature_prediction_demo`, `examples.future_hotspot_demo`, and `examples.thermal_event_demo`.
 
+### Day 5 Scheduler Thermal State
+
+`ThermalStateAnalyzer.analyze_steps` accepts one Day 3 step per core at the same simulation timestamp. `analyze` also accepts measured telemetry in Celsius, normalized utilization, and watts. Each snapshot joins those measurements with the Day 4 classification, temperature deltas, rise rate and trend, risk, current hotspot, and forecasts. The first reading has no rise rate. Missing temperature is visible as missing analysis for that tick. Call `reset()` before starting a new run.
+
 ## Team
 
 ### Owner
