@@ -310,6 +310,8 @@ Run the real multicore workload, power, and thermal simulation with `python -m e
 
 `ThermalStateAnalyzer.analyze_steps` accepts one Day 3 step per core at the same simulation timestamp. `analyze` also accepts measured telemetry in Celsius, normalized utilization, and watts. Each snapshot joins those measurements with the Day 4 classification, temperature deltas, rise rate and trend, risk, current hotspot, and forecasts. The first reading has no rise rate. Missing temperature is visible as missing analysis for that tick. Call `reset()` before starting a new run.
 
+`HotCoreDetector.detect(snapshot)` marks cores safe, warning, hot, critical, or unavailable. It combines the shared thermal bands with measured rise rate, risk level, and the highest available forecast inside the configured window. It ranks intervention candidates by status, risk, rise rate, forecast, temperature, and time flagged hot. Hysteresis delays clearing a measured threshold, the optional detection interval holds noncritical changes, and measured critical states take effect immediately. Transitions report each status change once.
+
 ## Team
 
 ### Owner
