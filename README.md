@@ -312,6 +312,8 @@ Run the real multicore workload, power, and thermal simulation with `python -m e
 
 `HotCoreDetector.detect(snapshot)` marks cores safe, warning, hot, critical, or unavailable. It combines the shared thermal bands with measured rise rate, risk level, and the highest available forecast inside the configured window. It ranks intervention candidates by status, risk, rise rate, forecast, temperature, and time flagged hot. Hysteresis delays clearing a measured threshold, the optional detection interval holds noncritical changes, and measured critical states take effect immediately. Transitions report each status change once.
 
+`DestinationSelector` ranks cores below the destination thermal and utilization limits. It runs the Day 3 power and RC models at the proposed load and adds the modeled temperature increase to any available Day 4 forecast. The suitability score is a weighted average of measured coolness, projected thermal headroom, remaining capacity, spare existing utilization, and estimated power efficiency. `recommend_all` reserves capacity for each recommendation in source priority order and starts each batch with an empty ledger.
+
 ## Team
 
 ### Owner
