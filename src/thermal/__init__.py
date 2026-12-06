@@ -50,6 +50,7 @@ from .thermal_classifier import (
     ThermalClass,
     ThermalClassifier,
 )
+from .thermal_risk_scorer import CoreThermalRisk, CpuThermalRisk, ThermalRiskConfig, ThermalRiskLevel, ThermalRiskScorer
 from .simulation import (
     ThermalScenarioPhase,
     ThermalScenario,
@@ -107,6 +108,11 @@ __all__ = [
     "CpuThermalClassification",
     "ThermalClass",
     "ThermalClassifier",
+    "CoreThermalRisk",
+    "CpuThermalRisk",
+    "ThermalRiskConfig",
+    "ThermalRiskLevel",
+    "ThermalRiskScorer",
     "ThermalScenarioPhase",
     "ThermalScenario",
     "ThermalScenarioResultStep",

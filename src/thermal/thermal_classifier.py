@@ -5,7 +5,7 @@ from enum import Enum
 import math
 from typing import Dict, Optional, Tuple, Union
 
-from .hotspot_detector import CoreTemperatureReading, CoreTemperatureTrend, HotspotDetector
+from .hotspot_detector import CoreTemperatureReading, CoreTemperatureTrend, HotspotDetector, ThermalSnapshot
 
 
 class ThermalClass(Enum):
@@ -82,9 +82,10 @@ class ThermalClassifier:
         snapshot = self.hotspot_detector.get_thermal_snapshot()
         return tuple(self._classify_reading(reading) for reading in snapshot.cores)
 
-    def classify_cpu(self) -> CpuThermalClassification:
+    def classify_cpu(self, snapshot: Optional[ThermalSnapshot] = None) -> CpuThermalClassification:
         """Report the most serious core state, state counts, and attention warnings."""
-        snapshot = self.hotspot_detector.get_thermal_snapshot()
+        if snapshot is None:
+            snapshot = self.hotspot_detector.get_thermal_snapshot()
         cores = {
             reading.core_id: self._classify_reading(reading)
             for reading in snapshot.cores
