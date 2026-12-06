@@ -51,6 +51,10 @@ from .thermal_classifier import (
     ThermalClassifier,
 )
 from .thermal_risk_scorer import CoreThermalRisk, CpuThermalRisk, ThermalRiskConfig, ThermalRiskLevel, ThermalRiskScorer
+from .temperature_predictor import (
+    CoreTemperaturePrediction, PredictionAccuracy, PredictionConfidence, PredictionEvaluation,
+    TemperatureForecast, TemperaturePredictionConfig, TemperaturePredictor,
+)
 from .simulation import (
     ThermalScenarioPhase,
     ThermalScenario,
@@ -113,6 +117,13 @@ __all__ = [
     "ThermalRiskConfig",
     "ThermalRiskLevel",
     "ThermalRiskScorer",
+    "CoreTemperaturePrediction",
+    "PredictionAccuracy",
+    "PredictionConfidence",
+    "PredictionEvaluation",
+    "TemperatureForecast",
+    "TemperaturePredictionConfig",
+    "TemperaturePredictor",
     "ThermalScenarioPhase",
     "ThermalScenario",
     "ThermalScenarioResultStep",

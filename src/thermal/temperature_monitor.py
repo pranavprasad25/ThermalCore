@@ -139,7 +139,7 @@ class TemperatureMonitor:
             prev_ts = prev_state.current_timestamp
 
             temp_diff = valid_temp - prev_temp
-            time_diff = self._calculate_time_difference(valid_ts, prev_ts)
+            time_diff = self.elapsed_seconds(valid_ts, prev_ts)
 
             state = CoreThermalState(
                 core_id=valid_core_id,
@@ -301,8 +301,9 @@ class TemperatureMonitor:
 
         raise InvalidReadingError(f"Unsupported timestamp type {type(timestamp).__name__}: {timestamp}")
 
-    def _calculate_time_difference(
-        self, current_ts: Union[float, int, datetime], previous_ts: Union[float, int, datetime]
+    @staticmethod
+    def elapsed_seconds(
+        current_ts: Optional[Union[float, int, datetime]], previous_ts: Optional[Union[float, int, datetime]]
     ) -> Optional[float]:
         """Compute delta t in seconds between current and previous timestamp."""
         if isinstance(current_ts, (int, float)) and isinstance(previous_ts, (int, float)):

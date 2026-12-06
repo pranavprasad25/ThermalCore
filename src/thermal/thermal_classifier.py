@@ -103,18 +103,7 @@ class ThermalClassifier:
         return CpuThermalClassification(state, state_counts, tuple(cores.values()), hottest, tuple(attention))
 
     def _classify_reading(self, reading: CoreTemperatureReading) -> CoreThermalClassification:
-        temperature = reading.temperature
-        if temperature > self._severe:
-            state = ThermalClass.SEVERE
-        elif temperature >= self._critical:
-            state = ThermalClass.CRITICAL
-        elif temperature >= self._hot:
-            state = ThermalClass.HOT
-        elif temperature >= self._warm:
-            state = ThermalClass.WARM
-        else:
-            state = ThermalClass.NORMAL
-
+        state = self.classify_temperature(reading.temperature)
         warning = _TEMPERATURE_WARNINGS.get(state)
         if reading.trend is CoreTemperatureTrend.RAPIDLY_INCREASING:
             if state in (ThermalClass.CRITICAL, ThermalClass.SEVERE):
@@ -124,4 +113,19 @@ class ThermalClassifier:
             else:
                 warning = "Temperature rising rapidly"
 
-        return CoreThermalClassification(reading.core_id, temperature, reading.rise_rate, reading.trend, state, warning)
+        return CoreThermalClassification(reading.core_id, reading.temperature, reading.rise_rate,
+                                         reading.trend, state, warning)
+
+    def classify_temperature(self, temperature: float) -> ThermalClass:
+        """Apply the same temperature bands to a measured or projected temperature."""
+        if not math.isfinite(temperature):
+            raise ValueError("Classification requires a finite temperature.")
+        if temperature > self._severe:
+            return ThermalClass.SEVERE
+        if temperature >= self._critical:
+            return ThermalClass.CRITICAL
+        if temperature >= self._hot:
+            return ThermalClass.HOT
+        if temperature >= self._warm:
+            return ThermalClass.WARM
+        return ThermalClass.NORMAL
