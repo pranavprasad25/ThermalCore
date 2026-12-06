@@ -58,6 +58,10 @@ from .temperature_predictor import (
 from .future_hotspot_predictor import (
     CoreFutureHotspot, FutureHotspotConfig, FutureHotspotPredictor, FutureHotspotReport, FutureHotspotStatus,
 )
+from .thermal_event_detector import (
+    ThermalEvent, ThermalEventConfig, ThermalEventDetector, ThermalEventSeverity,
+    ThermalEventStatus, ThermalEventSummary, ThermalEventType,
+)
 from .simulation import (
     ThermalScenarioPhase,
     ThermalScenario,
@@ -132,6 +136,13 @@ __all__ = [
     "FutureHotspotPredictor",
     "FutureHotspotReport",
     "FutureHotspotStatus",
+    "ThermalEvent",
+    "ThermalEventConfig",
+    "ThermalEventDetector",
+    "ThermalEventSeverity",
+    "ThermalEventStatus",
+    "ThermalEventSummary",
+    "ThermalEventType",
     "ThermalScenarioPhase",
     "ThermalScenario",
     "ThermalScenarioResultStep",
