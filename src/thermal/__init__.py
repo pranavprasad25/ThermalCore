@@ -36,6 +36,20 @@ from .health_monitor import ThermalHealthMonitor
 from .thermal_result import ThermalStepResult, ThermalSimulationResult
 from .thermal_model import ThermalModel
 from .temperature_monitor import CoreThermalState, TemperatureMonitor
+from .hotspot_detector import (
+    CoreTemperatureReading,
+    CoreTemperatureTrend,
+    Hotspot,
+    HotspotDetector,
+    HotspotStatus,
+    ThermalSnapshot,
+)
+from .thermal_classifier import (
+    CoreThermalClassification,
+    CpuThermalClassification,
+    ThermalClass,
+    ThermalClassifier,
+)
 from .simulation import (
     ThermalScenarioPhase,
     ThermalScenario,
@@ -83,6 +97,16 @@ __all__ = [
     "ThermalModel",
     "CoreThermalState",
     "TemperatureMonitor",
+    "CoreTemperatureReading",
+    "CoreTemperatureTrend",
+    "Hotspot",
+    "HotspotDetector",
+    "HotspotStatus",
+    "ThermalSnapshot",
+    "CoreThermalClassification",
+    "CpuThermalClassification",
+    "ThermalClass",
+    "ThermalClassifier",
     "ThermalScenarioPhase",
     "ThermalScenario",
     "ThermalScenarioResultStep",

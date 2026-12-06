@@ -18,6 +18,7 @@ class ThermalConfig:
         simulation_timestep: Discrete simulation tick duration Δt, in seconds.
         min_valid_temp: Minimum valid physical temperature bound in °C.
         max_valid_temp: Maximum valid physical temperature bound in °C.
+        warm_temperature: Lower bound of the WARM class for a CPU core in °C.
     """
 
     ambient_temperature: float = 25.0
@@ -55,6 +56,7 @@ class ThermalConfig:
     persistence_duration: float = 3.0
     recovery_threshold: float = 15.0
     minimum_variability: float = 0.5
+    warm_temperature: float = 60.0
 
     def __post_init__(self) -> None:
         """Validate parameter physical constraints."""

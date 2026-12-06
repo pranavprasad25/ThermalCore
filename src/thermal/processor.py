@@ -1,6 +1,7 @@
 """Thermal data processing engine, statistical calculations, and trend analysis."""
 
-from typing import Dict, List, Optional
+import math
+from typing import Dict, List, Optional, Tuple
 from src.thermal.config import ThermalConfig
 from src.thermal.exceptions import InvalidReadingError
 from src.thermal.history import ThermalHistoryBuffer
@@ -118,10 +119,9 @@ class ThermalDataProcessor:
         delta_temp = r_latest.temperature - r_prev.temperature
         delta_time = (r_latest.timestamp - r_prev.timestamp).total_seconds()
 
-        if delta_time <= 0:
-            return 0.0  # Handle zero or negative timestamp difference safely
-
-        rate_per_sec = delta_temp / delta_time
+        rate_per_sec = self._calculate_rate(delta_temp, delta_time)
+        if rate_per_sec is None:
+            return 0.0  # Preserve the sensor API's fallback for invalid intervals.
         if unit_time.lower() == "minute":
             return rate_per_sec * 60.0
         return rate_per_sec
@@ -132,7 +132,27 @@ class ThermalDataProcessor:
         if len(readings) < 2:
             return ThermalTrend.UNKNOWN
 
-        rate = self.get_rate_of_change(sensor_id, unit_time="second")
+        return self._classify_trend(self.get_rate_of_change(sensor_id, unit_time="second"))
+
+    def analyze_change(
+        self, temperature_difference: Optional[float], time_difference: Optional[float]
+    ) -> Tuple[Optional[float], ThermalTrend]:
+        """Analyze deltas from a temperature monitor without storing another history."""
+        rate = self._calculate_rate(temperature_difference, time_difference)
+        if rate is None:
+            return None, ThermalTrend.UNKNOWN
+        return rate, self._classify_trend(rate)
+
+    @staticmethod
+    def _calculate_rate(
+        temperature_difference: Optional[float], time_difference: Optional[float]
+    ) -> Optional[float]:
+        if temperature_difference is None or time_difference is None or time_difference <= 0.0:
+            return None
+        rate = temperature_difference / time_difference
+        return rate if math.isfinite(rate) else None
+
+    def _classify_trend(self, rate: float) -> ThermalTrend:
         tolerance = self.config.trend_tolerance
 
         if rate > tolerance:

@@ -187,8 +187,12 @@ class TemperatureMonitor:
         return list(buf)
 
     def get_latest_reading(self, core_id: Union[int, str]) -> Optional[CoreThermalState]:
-        """Return a copy of the latest CoreThermalState for a core, or None if unmonitored."""
-        state = self._states.get(core_id)
+        """Return the latest state copy, or None for invalid or unmonitored IDs."""
+        try:
+            valid_core_id = self._validate_core_id(core_id)
+        except InvalidReadingError:
+            return None
+        state = self._states.get(valid_core_id)
         if state is None:
             return None
         return CoreThermalState(
@@ -301,13 +305,14 @@ class TemperatureMonitor:
         self, current_ts: Union[float, int, datetime], previous_ts: Union[float, int, datetime]
     ) -> Optional[float]:
         """Compute delta t in seconds between current and previous timestamp."""
-        if type(current_ts) != type(previous_ts):
-            return None
-
         if isinstance(current_ts, (int, float)) and isinstance(previous_ts, (int, float)):
             return float(current_ts - previous_ts)
 
         if isinstance(current_ts, datetime) and isinstance(previous_ts, datetime):
-            return float((current_ts - previous_ts).total_seconds())
+            if current_ts.utcoffset() is None:
+                current_ts = current_ts.replace(tzinfo=timezone.utc)
+            if previous_ts.utcoffset() is None:
+                previous_ts = previous_ts.replace(tzinfo=timezone.utc)
+            return (current_ts - previous_ts).total_seconds()
 
         return None
