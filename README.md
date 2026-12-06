@@ -316,6 +316,8 @@ Run the real multicore workload, power, and thermal simulation with `python -m e
 
 `MigrationBenefitCalculator` compares same-horizon Day 3 temperature projections with and without the load transfer, adjusted by the existing forecast when available. It scores source and pair-peak reduction, a temperature-based risk reduction estimate, destination headroom, utilization balance, contention, and estimated overhead. Default overhead adds scheduling, context switch, and workload-scaled cache warm-up time. `SchedulableWorkload` supports either a constant utilization contribution or an existing Day 3 workload profile. Only approved proposals reserve capacity in batch evaluation.
 
+`ThermalAwareScheduler.plan(snapshot, assignments)` processes hot sources in detection order and evaluates movable workloads and all available destinations. Thermal-first, balanced, and performance-aware policies weight projected thermal improvement, benefit score, overhead and contention, and workload priority. Plans contain approved moves, candidate evaluations, rejected or conditional decisions, and remaining thermal risks. Per-cycle limits, capacity reservations, and workload cooldowns limit repeated proposals.
+
 ## Team
 
 ### Owner

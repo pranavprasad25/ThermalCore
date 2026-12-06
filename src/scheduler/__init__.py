@@ -6,9 +6,13 @@ from .destination import (CapacityReservations, CoreOperatingModel, DestinationC
                           DestinationSelection, DestinationSelector, DestinationStatus)
 from .migration_benefit import (MigrationAssessment, MigrationBenefitCalculator, MigrationBenefitConfig,
                                 MigrationDecision, SchedulableWorkload)
+from .scheduling_engine import (PlannedMigration, PolicyRules, SchedulerConfig, SchedulerPolicy, SchedulingEvaluation,
+                                SchedulingPlan, SchedulingStatus, ThermalAwareScheduler)
 
 __all__ = ["CoreTelemetry", "SchedulerCoreState", "ThermalStateAnalyzer", "ThermalStateSnapshot",
            "HotCoreConfig", "HotCoreDetection", "HotCoreDetector", "HotCoreReport", "HotCoreStatus",
            "CapacityReservations", "CoreOperatingModel", "DestinationCandidate", "DestinationConfig",
            "DestinationSelection", "DestinationSelector", "DestinationStatus", "MigrationAssessment",
-           "MigrationBenefitCalculator", "MigrationBenefitConfig", "MigrationDecision", "SchedulableWorkload"]
+           "MigrationBenefitCalculator", "MigrationBenefitConfig", "MigrationDecision", "SchedulableWorkload",
+           "PlannedMigration", "PolicyRules", "SchedulerConfig", "SchedulerPolicy", "SchedulingEvaluation",
+           "SchedulingPlan", "SchedulingStatus", "ThermalAwareScheduler"]
