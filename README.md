@@ -314,6 +314,8 @@ Run the real multicore workload, power, and thermal simulation with `python -m e
 
 `DestinationSelector` ranks cores below the destination thermal and utilization limits. It runs the Day 3 power and RC models at the proposed load and adds the modeled temperature increase to any available Day 4 forecast. The suitability score is a weighted average of measured coolness, projected thermal headroom, remaining capacity, spare existing utilization, and estimated power efficiency. `recommend_all` reserves capacity for each recommendation in source priority order and starts each batch with an empty ledger.
 
+`MigrationBenefitCalculator` compares same-horizon Day 3 temperature projections with and without the load transfer, adjusted by the existing forecast when available. It scores source and pair-peak reduction, a temperature-based risk reduction estimate, destination headroom, utilization balance, contention, and estimated overhead. Default overhead adds scheduling, context switch, and workload-scaled cache warm-up time. `SchedulableWorkload` supports either a constant utilization contribution or an existing Day 3 workload profile. Only approved proposals reserve capacity in batch evaluation.
+
 ## Team
 
 ### Owner

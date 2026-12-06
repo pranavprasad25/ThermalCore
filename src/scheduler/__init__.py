@@ -4,8 +4,11 @@ from .thermal_state import CoreTelemetry, SchedulerCoreState, ThermalStateAnalyz
 from .hot_core_detector import HotCoreConfig, HotCoreDetection, HotCoreDetector, HotCoreReport, HotCoreStatus
 from .destination import (CapacityReservations, CoreOperatingModel, DestinationCandidate, DestinationConfig,
                           DestinationSelection, DestinationSelector, DestinationStatus)
+from .migration_benefit import (MigrationAssessment, MigrationBenefitCalculator, MigrationBenefitConfig,
+                                MigrationDecision, SchedulableWorkload)
 
 __all__ = ["CoreTelemetry", "SchedulerCoreState", "ThermalStateAnalyzer", "ThermalStateSnapshot",
            "HotCoreConfig", "HotCoreDetection", "HotCoreDetector", "HotCoreReport", "HotCoreStatus",
            "CapacityReservations", "CoreOperatingModel", "DestinationCandidate", "DestinationConfig",
-           "DestinationSelection", "DestinationSelector", "DestinationStatus"]
+           "DestinationSelection", "DestinationSelector", "DestinationStatus", "MigrationAssessment",
+           "MigrationBenefitCalculator", "MigrationBenefitConfig", "MigrationDecision", "SchedulableWorkload"]
