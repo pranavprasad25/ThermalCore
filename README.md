@@ -320,6 +320,12 @@ Run the real multicore workload, power, and thermal simulation with `python -m e
 
 `MulticoreThermoShiftSimulation.step()` links the scheduler and executor to the Day 3 models. Before changing a workload owner, the executor checks the latest thermal state, capacity at future profile points, policy limits, and plan age. It records the outcome independently for each move. Completed transfers add temporary CPU utilization on the source and destination, averaged over the fraction of the tick occupied by the estimated overhead. The existing power and RC models use that effective load to produce measured thermal feedback at the next tick. Run `python -m examples.multicore_migration_demo` to see workload ownership, overhead, and temperatures from the simulation.
 
+Run `python -m examples.scheduling_dashboard_demo --show` for the interactive Day 5 dashboard. Run and Pause control the live simulation timer, Step advances one cycle, Reset restores the initial placements, and the slider inspects recorded or newly simulated cycles. Core, View, Baseline, and History controls filter the charts and logs. To export an image without opening a window, run `python -m examples.scheduling_dashboard_demo --cycle 0 --output dashboard.png`.
+
+The dashboard shows measured temperatures as solid lines and forecasts as dashed lines. The scheduler's approvals and the executor's completed or cancelled transfers appear in separate panels. Both runs use the same initial state, workload profiles, timestep, and CPU models. Only the reference run disables scheduling. Comparisons use the same elapsed time and core IDs.
+
+At the selected tick, positive reductions are reference minus scheduled for peak temperature, measured hotspot count, and thermal and utilization population standard deviations. Average temperature, spare capacity, power, and energy changes are scheduled minus reference. Spare capacity sums each eligible core's unused fraction below the placement limit. Energy sums modeled watts multiplied by tick duration. Migration efficiency divides the matched peak reduction by completed migration overhead seconds when that denominator is positive. The utilization standard deviation and spare capacity describe load balance and capacity in this simulator, which does not measure application throughput or latency.
+
 ## Team
 
 ### Owner
