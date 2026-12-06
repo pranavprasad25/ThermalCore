@@ -4,7 +4,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import math
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
 
 from src.thermal.exceptions import InvalidReadingError
 
@@ -114,7 +114,28 @@ class TemperatureMonitor:
         valid_core_id = self._validate_core_id(core_id)
         valid_temp = self._validate_temperature(temperature)
         valid_ts = self._validate_and_parse_timestamp(timestamp)
+        return self._record_temperature(valid_core_id, valid_temp, valid_ts)
 
+    def update_temperatures(
+        self, temperatures: Mapping[Union[int, str], float],
+        timestamp: Optional[Union[float, int, datetime]] = None,
+    ) -> Dict[Union[int, str], CoreThermalState]:
+        """Validate all readings before applying a batch at one simulation tick."""
+        if not isinstance(temperatures, Mapping):
+            raise InvalidReadingError("A temperature batch must map core IDs to temperatures.")
+        valid_ts = self._validate_and_parse_timestamp(timestamp)
+        validated: Dict[Union[int, str], float] = {}
+        for core_id, temperature in temperatures.items():
+            valid_core_id = self._validate_core_id(core_id)
+            if valid_core_id in validated:
+                raise InvalidReadingError(f"Duplicate core ID in temperature batch: {valid_core_id!r}")
+            validated[valid_core_id] = self._validate_temperature(temperature)
+        return {core_id: self._record_temperature(core_id, temperature, valid_ts)
+                for core_id, temperature in validated.items()}
+
+    def _record_temperature(
+        self, valid_core_id: Union[int, str], valid_temp: float, valid_ts: Union[float, int, datetime],
+    ) -> CoreThermalState:
         if valid_core_id not in self._history_buffers:
             self._history_buffers[valid_core_id] = deque(maxlen=self.history_size)
 

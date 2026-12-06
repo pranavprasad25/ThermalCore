@@ -11,7 +11,7 @@ from src.power.config import PowerConfig
 from src.power.estimator import PowerEstimator
 from src.simulation.config import SimulationConfig
 from src.simulation.engine import ThermoShiftSimulation
-from src.thermal import HotspotDetector, TemperatureMonitor, ThermalClassifier
+from src.thermal import ThermalIntelligenceEngine
 from src.thermal.config import ThermalConfig
 from src.thermal.thermal_model import ThermalModel
 from src.workload.profile import WorkloadProfile
@@ -113,15 +113,16 @@ def main() -> None:
     print(f"    - Average Temperature:         {summary.average_temperature:.2f} °C")
     print(f"    - Final Steady-State Estimate: {summary.steady_state_final_estimate:.2f} °C")
 
-    monitor = TemperatureMonitor()
-    classifier = ThermalClassifier(HotspotDetector(monitor, thermal_config))
+    intelligence = ThermalIntelligenceEngine(config=thermal_config)
     for step in results:
-        monitor.update_temperature(0, step.temperature, step.time)
-    classification = classifier.classify_cpu().hottest_core
-    if classification is not None:
-        print("\n[5] Final Thermal Classification:")
-        print(f"    Core 0 | {classification.temperature:.2f} °C | "
-              f"{classification.state.value} | {classification.trend.value}")
+        intelligence.process_temperature(0, step.temperature, step.time)
+    report = intelligence.latest_snapshot
+    if report is not None:
+        core = report.cores[0]
+        print("\n[5] Final Thermal Intelligence")
+        print(f"    Core 0 | {core.reading.temperature:.2f} °C | {report.overall_state.value} | "
+              f"{core.reading.trend.value} | Risk {core.risk.risk_score:.1f}/100 | "
+              f"{core.recommendation.level.value}")
 
     print("=" * 80)
     print(" Simulation completed successfully!")

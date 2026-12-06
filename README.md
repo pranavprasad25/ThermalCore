@@ -231,6 +231,7 @@ sim_results = simulation.run(...)
 
 # Analyze simulation safety results
 analysis = sim_results.analyze_safety(monitor)
+```
 
 ### Visualization & Analysis Subsystem (`src/analysis` & `src/visualization`)
 
@@ -284,6 +285,26 @@ fig_p, ax_p = results.plot_power(save_path="power.png")
 fig_t, ax_t = results.plot_temperature(save_path="temperature.png", show_thresholds=True, show_violations=True)
 fig_dash, axes = results.plot_overview(save_path="dashboard.png")
 ```
+
+### Day 4 Thermal Intelligence (`src/thermal`)
+
+Pass the temperatures produced by the simulation to `ThermalIntelligenceEngine` once per CPU tick. The engine keeps per-core history and returns the classifications, hotspots, risk scores, forecasts, thermal events, and recommendations for that update. It also retains the latest report. An invalid batch is rejected before any reading is written. When an analysis component fails, `report.failures` identifies the stage and the report keeps the results that are still available.
+
+```python
+from src.thermal import ThermalIntelligenceEngine
+
+engine = ThermalIntelligenceEngine()
+report = engine.process_temperatures({0: 68.0, 1: 83.0}, timestamp=0.0)
+report = engine.process_temperatures({0: 72.0, 1: 84.0}, timestamp=1.0)
+print(report.overall_state, report.priority_order)
+```
+
+- **Task 5.** Risk is a weighted average of five factors scored from 0 to 100. Temperature scales from one band below WARM to the SEVERE boundary. Positive rise rate scales to the configured rapid-rise rate. Thermal state contributes an ordered step, rising trends add a positive contribution, and current hotspots add a fixed contribution. The report includes each factor's contribution, average risk, and maximum risk. The most at-risk core determines the CPU risk level.
+- **Tasks 6–7.** Forecasts extrapolate the latest temperature using a recency-weighted mean of recent slopes. The default horizons are 5, 10, and 30 seconds, and callers can select another horizon. Confidence describes the amount and consistency of history. MAE and RMSE use only actual readings at the forecast target time. A projected hotspot crosses the existing hotspot threshold. A positive estimated rate gives an approximate crossing time by dividing the remaining temperature rise by that rate. Forecasts are conditional on the observed trend continuing, so sudden workload changes can cause large forecast errors.
+- **Task 8.** Event records use simulation timestamps and transition from active to resolved. A condition produces one event until it clears. Threshold events use hysteresis, and recovery requires consecutive readings below the recovery threshold. History has a configurable size, with active conditions retained independently.
+- **Task 9.** Recommendations explain which measured conditions, risk levels, forecasts, and active events drove the result. Priority sorts by recommendation severity, risk, current hotspot membership, peak forecast, earliest arrival, temperature, and rise rate. The most serious core determines the overall recommendation. Recommendations are available for a future scheduler to consume.
+
+Run the real multicore workload, power, and thermal simulation with `python -m examples.thermal_intelligence_demo`. Individual demos are `examples.thermal_risk_demo`, `examples.temperature_prediction_demo`, `examples.future_hotspot_demo`, and `examples.thermal_event_demo`.
 
 ## Team
 

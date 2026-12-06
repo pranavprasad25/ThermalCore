@@ -62,6 +62,10 @@ from .thermal_event_detector import (
     ThermalEvent, ThermalEventConfig, ThermalEventDetector, ThermalEventSeverity,
     ThermalEventStatus, ThermalEventSummary, ThermalEventType,
 )
+from .thermal_intelligence_engine import (
+    CoreThermalIntelligence, CpuThermalIntelligence, RecommendationLevel,
+    ThermalIntelligenceEngine, ThermalRecommendation, ThermalRecommendationConfig,
+)
 from .simulation import (
     ThermalScenarioPhase,
     ThermalScenario,
@@ -143,6 +147,12 @@ __all__ = [
     "ThermalEventStatus",
     "ThermalEventSummary",
     "ThermalEventType",
+    "CoreThermalIntelligence",
+    "CpuThermalIntelligence",
+    "RecommendationLevel",
+    "ThermalIntelligenceEngine",
+    "ThermalRecommendation",
+    "ThermalRecommendationConfig",
     "ThermalScenarioPhase",
     "ThermalScenario",
     "ThermalScenarioResultStep",

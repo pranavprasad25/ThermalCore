@@ -99,7 +99,8 @@ class ThermalClassifier:
 
         hottest = tuple(cores[reading.core_id] for reading in snapshot.hottest_cores)
         # The temperature bands are ordered, so the hottest core has the most serious state.
-        state = hottest[0].state if hottest else None
+        most_serious = hottest[0] if hottest else max(cores.values(), key=lambda core: core.temperature, default=None)
+        state = most_serious.state if most_serious is not None else None
         return CpuThermalClassification(state, state_counts, tuple(cores.values()), hottest, tuple(attention))
 
     def _classify_reading(self, reading: CoreTemperatureReading) -> CoreThermalClassification:

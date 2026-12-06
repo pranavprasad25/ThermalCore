@@ -141,6 +141,9 @@ class TemperaturePredictor:
         observed = latest.current_timestamp if latest is not None else None
         slopes = []
         for (previous_time, previous), (current_time, current) in zip(history, history[1:]):
+            age = self.monitor.elapsed_seconds(observed, current_time)
+            if age is None or age < 0:
+                continue
             interval = self.monitor.elapsed_seconds(current_time, previous_time)
             if interval is not None and interval >= self.config.minimum_interval:
                 slope = (current - previous) / interval
