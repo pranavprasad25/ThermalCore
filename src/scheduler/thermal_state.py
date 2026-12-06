@@ -1,6 +1,6 @@
 """Join measured CPU telemetry with Day 4 intelligence for each simulation tick."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 from typing import Mapping, Optional
 
@@ -55,6 +55,7 @@ class ThermalStateSnapshot:
     time: float
     cores: tuple[SchedulerCoreState, ...]
     failures: Mapping[str, str]
+    run_id: object = field(default_factory=object, repr=False, compare=False)
 
 
 class ThermalStateAnalyzer:
@@ -67,6 +68,7 @@ class ThermalStateAnalyzer:
     def reset(self) -> None:
         self.intelligence = ThermalIntelligenceEngine(config=self.config)
         self.latest: Optional[ThermalStateSnapshot] = None
+        self._run_id = object()
 
     def analyze_steps(self, steps: Mapping[CoreId, SimulationStepResult]) -> ThermalStateSnapshot:
         times = {step.time for step in steps.values()}
@@ -87,6 +89,7 @@ class ThermalStateAnalyzer:
         snapshot = ThermalStateSnapshot(
             0 if self.latest is None else self.latest.cycle + 1, float(time),
             tuple(SchedulerCoreState(core, data, by_id.get(core)) for core, data in readings.items()), report.failures,
+            self._run_id,
         )
         self.latest = snapshot
         return snapshot

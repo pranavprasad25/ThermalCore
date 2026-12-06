@@ -318,6 +318,8 @@ Run the real multicore workload, power, and thermal simulation with `python -m e
 
 `ThermalAwareScheduler.plan(snapshot, assignments)` processes hot sources in detection order and evaluates movable workloads and all available destinations. Thermal-first, balanced, and performance-aware policies weight projected thermal improvement, benefit score, overhead and contention, and workload priority. Plans contain approved moves, candidate evaluations, rejected or conditional decisions, and remaining thermal risks. Per-cycle limits, capacity reservations, and workload cooldowns limit repeated proposals.
 
+`MulticoreThermoShiftSimulation.step()` links the scheduler and executor to the Day 3 models. Before changing a workload owner, the executor checks the latest thermal state, capacity at future profile points, policy limits, and plan age. It records the outcome independently for each move. Completed transfers add temporary CPU utilization on the source and destination, averaged over the fraction of the tick occupied by the estimated overhead. The existing power and RC models use that effective load to produce measured thermal feedback at the next tick. Run `python -m examples.multicore_migration_demo` to see workload ownership, overhead, and temperatures from the simulation.
+
 ## Team
 
 ### Owner

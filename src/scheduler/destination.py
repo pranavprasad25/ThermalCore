@@ -30,6 +30,9 @@ class CoreOperatingModel:
 
     def project(self, temperature: float, utilization: float, duration: float) -> float:
         power = self.estimate_power(utilization, temperature)
+        return self.advance(temperature, power, duration)
+
+    def advance(self, temperature: float, power: PowerResult, duration: float) -> float:
         return self.thermal.simulate(power, duration, duration, initial_temperature=temperature).final_temperature
 
 

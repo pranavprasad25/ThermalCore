@@ -8,6 +8,8 @@ from .migration_benefit import (MigrationAssessment, MigrationBenefitCalculator,
                                 MigrationDecision, SchedulableWorkload)
 from .scheduling_engine import (PlannedMigration, PolicyRules, SchedulerConfig, SchedulerPolicy, SchedulingEvaluation,
                                 SchedulingPlan, SchedulingStatus, ThermalAwareScheduler)
+from .migration_executor import (MigrationExecutionConfig, MigrationExecutor, MigrationPhase, MigrationRecord,
+                                 MigrationStatus, WorkloadPlacement)
 
 __all__ = ["CoreTelemetry", "SchedulerCoreState", "ThermalStateAnalyzer", "ThermalStateSnapshot",
            "HotCoreConfig", "HotCoreDetection", "HotCoreDetector", "HotCoreReport", "HotCoreStatus",
@@ -15,4 +17,5 @@ __all__ = ["CoreTelemetry", "SchedulerCoreState", "ThermalStateAnalyzer", "Therm
            "DestinationSelection", "DestinationSelector", "DestinationStatus", "MigrationAssessment",
            "MigrationBenefitCalculator", "MigrationBenefitConfig", "MigrationDecision", "SchedulableWorkload",
            "PlannedMigration", "PolicyRules", "SchedulerConfig", "SchedulerPolicy", "SchedulingEvaluation",
-           "SchedulingPlan", "SchedulingStatus", "ThermalAwareScheduler"]
+           "SchedulingPlan", "SchedulingStatus", "ThermalAwareScheduler", "MigrationExecutionConfig",
+           "MigrationExecutor", "MigrationPhase", "MigrationRecord", "MigrationStatus", "WorkloadPlacement"]

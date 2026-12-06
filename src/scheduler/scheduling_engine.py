@@ -125,7 +125,7 @@ class ThermalAwareScheduler:
     def plan(self, snapshot: ThermalStateSnapshot, assignments: Mapping[CoreId, Sequence[SchedulableWorkload]]) -> SchedulingPlan:
         if self.latest is not None and self.latest.detection.snapshot is snapshot:
             return self.latest
-        if snapshot.cycle == 0:
+        if snapshot.cycle == 0 or (self.latest is not None and self.latest.detection.snapshot.run_id is not snapshot.run_id):
             self.reset()
         seen: set[str] = set()
         for workloads in assignments.values():

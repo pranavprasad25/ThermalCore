@@ -95,7 +95,7 @@ class HotCoreDetector:
         if self.latest is not None:
             if snapshot is self.latest.snapshot:
                 return replace(self.latest, transitions=())
-            if snapshot.cycle == 0:
+            if snapshot.run_id is not self.latest.snapshot.run_id or snapshot.cycle == 0:
                 self.reset()
             elif snapshot.time <= self.latest.snapshot.time:
                 raise ValueError("Detection requires a newer simulation snapshot.")
