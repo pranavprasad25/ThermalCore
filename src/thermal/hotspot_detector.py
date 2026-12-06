@@ -73,6 +73,11 @@ class HotspotDetector:
         self._processor = ThermalDataProcessor(self.config)
         self._detector = ThermalDetector(self.config)
 
+    @property
+    def hotspot_threshold(self) -> float:
+        """Lowest temperature qualifying as a current hotspot."""
+        return min(self.config.sustained_high_temperature, self.config.critical_temperature)
+
     def get_core_reading(self, core_id: Union[int, str]) -> Optional[CoreTemperatureReading]:
         """Return the latest reading and trend, or None when no reading is available."""
         reading = self.monitor.get_latest_reading(core_id)
@@ -97,7 +102,7 @@ class HotspotDetector:
 
             if self._detector.classify_temperature(core.temperature) is ThermalState.CRITICAL:
                 status = HotspotStatus.CRITICAL
-            elif core.temperature >= self.config.sustained_high_temperature:
+            elif core.temperature >= self.hotspot_threshold:
                 status = HotspotStatus.HOT
             else:
                 continue

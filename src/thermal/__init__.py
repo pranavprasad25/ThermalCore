@@ -55,6 +55,9 @@ from .temperature_predictor import (
     CoreTemperaturePrediction, PredictionAccuracy, PredictionConfidence, PredictionEvaluation,
     TemperatureForecast, TemperaturePredictionConfig, TemperaturePredictor,
 )
+from .future_hotspot_predictor import (
+    CoreFutureHotspot, FutureHotspotConfig, FutureHotspotPredictor, FutureHotspotReport, FutureHotspotStatus,
+)
 from .simulation import (
     ThermalScenarioPhase,
     ThermalScenario,
@@ -124,6 +127,11 @@ __all__ = [
     "TemperatureForecast",
     "TemperaturePredictionConfig",
     "TemperaturePredictor",
+    "CoreFutureHotspot",
+    "FutureHotspotConfig",
+    "FutureHotspotPredictor",
+    "FutureHotspotReport",
+    "FutureHotspotStatus",
     "ThermalScenarioPhase",
     "ThermalScenario",
     "ThermalScenarioResultStep",
