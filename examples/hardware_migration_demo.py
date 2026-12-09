@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from statistics import median
 
-from src.hardware.windows import WindowsHardware, select_pair
+from src.hardware.windows import WindowsHardware, core_temp_channels, select_pair
 
 
 def check_sensor_mapping(source_loads, destination_loads, source_channel, destination_channel):
@@ -29,8 +29,8 @@ def run(hardware, requested, output):
     source, destination = select_pair(cpus, requested)
     # Windows CoreIndex can be sparse. Check these proposed Core Temp channel ordinals
     # against the measured load transfer before concluding that the mapping is valid.
-    physical = list(dict.fromkeys(p.physical for p in sorted(cpus, key=lambda p: p.logical)))
-    a, b = physical.index(source.physical), physical.index(destination.physical)
+    physical = core_temp_channels(cpus)
+    a, b = physical[source.physical], physical[destination.physical]
     print(f"Windows CPU {source.logical} (physical {source.physical}) -> "
           f"CPU {destination.logical} (physical {destination.physical})")
     print(f"Checking Core Temp channels {a} and {b}. Times are elapsed seconds; temperatures are Celsius.")

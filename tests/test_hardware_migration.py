@@ -1,12 +1,46 @@
 import struct
 import unittest
-from unittest.mock import Mock
+from contextlib import nullcontext, redirect_stdout
+from io import StringIO
+from unittest.mock import Mock, patch
 
 from examples.hardware_migration_demo import check_sensor_mapping
-from src.hardware.windows import CoreTempData, Processor, WindowsHardware, select_pair
+from examples.windows_cpu_topology import report, verification_pairs
+from src.hardware.windows import CoreTempData, Processor, WindowsHardware, core_temp_channels, select_pair
 
 
 class TestHardwareMigration(unittest.TestCase):
+    def test_report_uses_logical_load_for_sibling_headroom(self):
+        hardware = Mock()
+        hardware.processors.return_value = [Processor(0, 0, 1, True, False), Processor(1, 0, 1, True, False),
+                                            Processor(2, 2, 1, True, False)]
+        hardware.sample.return_value = ((51., 45.), (50, 12))
+        output = StringIO()
+        with patch("examples.windows_cpu_topology.time.sleep"), redirect_stdout(output), patch(
+            "examples.windows_cpu_topology.logical_cpu_loads",
+            return_value=nullcontext(lambda: {0: .8, 1: .2, 2: .12}),
+        ):
+            self.assertEqual(report(hardware, False), 0)
+        rows = [line.split() for line in output.getvalue().splitlines() if "candidate" in line]
+        self.assertEqual([row[0] for row in rows], ["0", "0", "1"])
+        self.assertEqual([row[-1] for row in rows], ["10.0%", "70.0%", "78.0%"])
+
+    def test_sensor_ordinals_group_siblings_and_preserve_ineligible_core_slot(self):
+        cpus = [Processor(5, 4, 0, True, False), Processor(0, 0, 1, False, False),
+                Processor(2, 2, 1, True, False), Processor(1, 0, 1, False, False),
+                Processor(4, 4, 0, True, False)]
+        self.assertEqual(core_temp_channels(cpus), {0: 0, 2: 1, 4: 2})
+        self.assertEqual(list(verification_pairs(cpus)), [])
+
+    def test_mapping_probes_cover_odd_class_sizes_with_distinct_eligible_cores(self):
+        cpus = [Processor(i, i // 2, 1, True, False) for i in range(6)]
+        cpus += [Processor(i, i, 0, True, False) for i in (6, 7)]
+        pairs = list(verification_pairs(cpus))
+        self.assertEqual({p.physical for pair in pairs for p in pair}, {0, 1, 2, 6, 7})
+        for a, b in pairs:
+            self.assertNotEqual(a.physical, b.physical)
+            self.assertEqual(a.efficiency, b.efficiency)
+
     def test_core_temp_layout_and_units(self):
         # Build an SDK-layout packet independently of the decoder, including non-zero
         # surrounding fields so an offset error cannot yield two plausible readings.

@@ -4,6 +4,10 @@ The first experiment reads physical CPU temperature sensors and moves one hashin
 
 ## Run it on the i7-13620H laptop
 
+With Core Temp open, run `python -B -m examples.windows_cpu_topology` for a one-second snapshot of every logical CPU. Read across each row for its physical core, efficiency class, proposed sensor channel, physical-core temperature and load, logical CPU utilization, and available percentage points under Day 5's utilization limit. Logical CPUs with the same physical core share one sensor. Their utilization and headroom are tracked separately.
+
+Use `python -B -m examples.windows_cpu_topology --verify` to corroborate sensor assignments on this machine. It briefly runs a worker on pairs of distinct same-class cores and checks the change in each channel's load, reversing the pair once if background activity makes the result inconclusive. The report labels corroborated Core Temp mappings `confirmed` and other mappings `candidate`. These labels describe the provider's channels; several cores can report the same temperature. Exit code 2 means at least one mapping is still a candidate. A quick snapshot skips this experiment and labels all mappings as candidates for that run. See the [recorded i7-13620H topology snapshot](../examples/traces/windows-i7-13620h-topology.txt).
+
 1. Open the [64-bit standalone Core Temp](https://www.alcpu.com/CoreTemp/) sensor monitor and leave it running in the same Windows session. This run used version 1.21 with a 1,000 ms polling interval and absolute temperatures. Windows may ask for permission to start its sensor driver.
 2. From the ThermalCore repository, run the following in PowerShell with 64-bit Python. The demo uses the Python standard library and reads the monitor's existing shared memory.
 

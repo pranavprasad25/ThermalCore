@@ -11,7 +11,7 @@ from pathlib import Path
 
 from examples.hardware_migration_demo import run as verify_mapping
 from src.hardware.live_scheduler import LiveWorkerScheduler, next_frame
-from src.hardware.windows import WindowsHardware, logical_cpu_loads, select_pair
+from src.hardware.windows import WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair
 from src.scheduler import CoreTelemetry
 
 
@@ -20,8 +20,8 @@ def run(hardware, cpus, hot_c, cycles, output=None):
     topology = hardware.processors()
     pair = select_pair(topology, cpus)
     cpus = tuple(p.logical for p in pair)
-    physical = list(dict.fromkeys(p.physical for p in sorted(topology, key=lambda p: p.logical)))
-    channels = [physical.index(p.physical) for p in pair]
+    physical = core_temp_channels(topology)
+    channels = [physical[p.physical] for p in pair]
     print("Phase 1: verify the sensor mapping with the directed placement test.", flush=True)
     if verify_mapping(hardware, cpus, None):
         return 2

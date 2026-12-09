@@ -18,6 +18,12 @@ class Processor:
     parked: bool
 
 
+def core_temp_channels(processors):
+    """Propose Core Temp ordinals in Windows logical CPU order, grouping SMT siblings."""
+    physical = dict.fromkeys(p.physical for p in sorted(processors, key=lambda p: p.logical))
+    return {core: channel for channel, core in enumerate(physical)}
+
+
 class _CounterValue(ct.Structure):
     _fields_ = [("status", ct.c_uint32), ("value", ct.c_double)]
 
