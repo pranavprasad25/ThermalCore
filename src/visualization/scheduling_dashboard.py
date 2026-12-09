@@ -331,6 +331,8 @@ class SchedulingDashboard:
             rows.extend([(f"Workloads: {jobs}", _TEXT, False), (f"Spare capacity {_value(spare, ' pp')}  ·  {trend}", _MUTED, False)])
         plan = current.plan
         if plan is not None:
+            decision = plan.system_status.value.replace("_", " ").capitalize()
+            rows.insert(0, (f"At {current.snapshot.time:g} s  ·  {decision}", _TEXT, True))
             for move in plan.approved[:2]:
                 item = move.assessment
                 rows.append((f"Approved #{move.priority}  {item.workload.workload_id}  {item.source_core} → {item.destination_core}", _ACCENT, True))

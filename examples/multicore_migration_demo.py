@@ -2,6 +2,7 @@
 
 from src.scheduler import MigrationStatus, SchedulableWorkload
 from src.simulation.multicore import MulticoreThermoShiftSimulation
+from src.thermal import ThermalConfig
 
 
 def migration_scenario() -> MulticoreThermoShiftSimulation:
@@ -11,6 +12,20 @@ def migration_scenario() -> MulticoreThermoShiftSimulation:
         2: (SchedulableWorkload("telemetry", .24),),
         3: (SchedulableWorkload("render", .28),),
     })
+
+
+def heating_scenario() -> MulticoreThermoShiftSimulation:
+    """Heat a fully loaded core from 59 °C, then observe the next scheduling decision."""
+    return MulticoreThermoShiftSimulation(
+        {0: 59, 1: 57, 2: 59},
+        {
+            0: (SchedulableWorkload("service", .55), SchedulableWorkload("encoder", .45)),
+            1: (SchedulableWorkload("indexer", .05),),
+            2: (SchedulableWorkload("background", .50),),
+        },
+        timestep=8,
+        thermal_config=ThermalConfig(thermal_resistance=6, thermal_capacitance=.5),
+    )
 
 
 def main() -> None:
