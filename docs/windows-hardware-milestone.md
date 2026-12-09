@@ -1,6 +1,6 @@
 # Verify a two-core workload move on Windows
 
-This experiment reads physical CPU temperature sensors and moves one hashing thread between two physical cores. The move happens at a fixed point so you can compare observations before and after it. Automatic thermal scheduling and comparison against normal Windows scheduling are later experiments.
+The first experiment reads physical CPU temperature sensors and moves one hashing thread at a fixed point. The live scheduler experiment below lets the Day 5 planner decide when to move the thread.
 
 ## Run it on the i7-13620H laptop
 
@@ -38,3 +38,23 @@ The [hardware trace](../examples/traces/windows-i7-13620h-migration.csv) contain
 | 6.61 s | First destination sample | 10320 | 4 | 50.5 °C | 59.5 °C |
 
 Temperature depends on background activity, cooling, and polling time. Use the thread ID, observed CPU and channel-load check to verify a new run. A sustained cooling benefit requires a separate controlled comparison.
+
+## Verify an automatic move and the next scheduler decision
+
+Leave Core Temp running with absolute temperatures and a polling interval of at most 1,000 ms. From the repository root on the i7-13620H, run:
+
+```powershell
+$trace = Join-Path $env:TEMP ("thermoshift-live-" + (Get-Date -Format yyyyMMdd-HHmmss) + ".csv")
+python -B -m examples.live_scheduler_demo --cpus 4 2 --hot-c 57 --csv $trace
+Import-Csv $trace | Format-Table cycle,thread_id,owner_before,observed_after,cpu4_C,cpu2_C,plan,action
+```
+
+Phase 1 moves the worker deliberately to verify which temperature channels belong to the two cores. Phase 2 starts a new Day 5 scheduling run. Only Phase 2 writes to this CSV. The example uses 57 °C as a **demonstration threshold**. Omitting `--hot-c` uses the project's normal 70 °C HOT threshold.
+
+For each decision, the worker samples physical-core temperatures from Core Temp, reads logical-CPU utilization from Windows, and measures its own CPU time. The scheduler sees the worker on the logical CPU confirmed by Windows. Day 5 evaluates the destination, capacity, projected benefit and workload cooldown. Its power and thermal projections are estimates. Only a worker at or above the measured threshold is eligible to migrate. An approved move changes the affinity of this test thread and must be confirmed by Windows.
+
+Find a `MOVE` row. Its `owner_before` and `observed_after` should differ. On the **very next row**, check that the thread ID is the same, that the owner matches the previous destination, and that the new temperatures, decision, and reason were recorded. `HOLD` can indicate recovery, insufficient benefit, a busy destination, or cooldown. The controller waits for a changed Core Temp payload before replanning and stops if the provider stays unchanged. Core Temp supplies no sensor sequence number, so an individual temperature may legitimately repeat.
+
+Exit code 0 means an automatic move and its next decision were verified. Code 2 means the mapping check was inconclusive or the planner approved no move in the configured window. Code 1 reports a sensor, counter, placement, or input error. Original affinity is restored when leaving the run. Use `--cycles` to change the observation window (24 decisions by default, plus one feedback decision if needed).
+
+In the [recorded automatic run](../examples/traces/windows-i7-13620h-live-scheduler.csv), cycle 2 moved thread 20020 from CPU 4 (57.5 °C) to CPU 2 (50.5 °C). In cycle 3, CPU 4 read 52.5 °C and CPU 2 read 56.5 °C. The worker stayed on CPU 2. Its Day 5 thermal state was HOT as its temperature rose, while its measured temperature remained below the configured 57 °C migration threshold. The recorded run demonstrates the feedback mechanism; sustained cooling and throughput gains require matched hardware comparisons.

@@ -1,0 +1,106 @@
+"""Run the Day 5 scheduler on two real Windows cores and trace its next decision."""
+
+import argparse
+import csv
+import hashlib
+import sys
+import threading
+import time
+from contextlib import nullcontext
+from pathlib import Path
+
+from examples.hardware_migration_demo import run as verify_mapping
+from src.hardware.live_scheduler import LiveWorkerScheduler, next_frame
+from src.hardware.windows import WindowsHardware, logical_cpu_loads, select_pair
+from src.scheduler import CoreTelemetry
+
+
+def run(hardware, cpus, hot_c, cycles, output=None):
+    controller = LiveWorkerScheduler(hot_c)
+    topology = hardware.processors()
+    pair = select_pair(topology, cpus)
+    cpus = tuple(p.logical for p in pair)
+    physical = list(dict.fromkeys(p.physical for p in sorted(topology, key=lambda p: p.logical)))
+    channels = [physical.index(p.physical) for p in pair]
+    print("Phase 1: verify the sensor mapping with the directed placement test.", flush=True)
+    if verify_mapping(hardware, cpus, None):
+        return 2
+
+    print(f"Phase 2: live Day 5 scheduling. Measured HOT threshold {hot_c:g} C. "
+          f"Core Temp channels {channels} for Windows CPUs {cpus}.", flush=True)
+    start = time.monotonic()
+    chunk = bytes(64 * 1024)
+    digest = hashlib.sha256()
+    owner = cpus[0]
+    writer = None
+    first_move = None
+    previous = hardware.sample(len(physical))
+    with hardware.pinned(owner), logical_cpu_loads(cpus) as read_loads:
+        # Reserve the last cycle to observe a decision after any first migration.
+        for cycle in range(cycles + 1):
+            tick = time.monotonic()
+            cpu_start = time.thread_time()
+            while time.monotonic() - tick < .80:
+                digest.update(chunk)
+            cpu_seconds = time.thread_time() - cpu_start
+            time.sleep(max(0, 1.1 - (time.monotonic() - tick)))
+            frame = next_frame(hardware, len(physical), previous)
+            logical_loads = read_loads()
+            elapsed = time.monotonic()
+            demand = min(1., cpu_seconds / (elapsed - tick))
+            temps, loads = frame
+            readings = {cpu: CoreTelemetry(temps[ch], logical_loads[cpu], None)
+                        for cpu, ch in zip(cpus, channels)}
+            plan, reason = controller.decide(elapsed - start, readings, owner, demand, hardware)
+            observed = hardware.running_cpu()
+            moved = bool(plan.approved)
+            row = dict(cycle=cycle, elapsed_s=round(elapsed - start, 3), thread_id=threading.get_native_id(),
+                       hot_c=hot_c, owner_before=owner, observed_after=observed, worker_demand_pct=round(demand * 100, 1))
+            for item in plan.detection.cores:
+                cpu = item.core_id
+                row[f"cpu{cpu}_C"] = readings[cpu].temperature
+                row[f"cpu{cpu}_logical_load_pct"] = round(logical_loads[cpu] * 100, 1)
+                row[f"cpu{cpu}_physical_load_pct"] = loads[channels[cpus.index(cpu)]]
+                row[f"cpu{cpu}_state"] = item.status.name
+            row.update(plan=plan.system_status.name, action="MOVE" if moved else "HOLD", reason=reason)
+            if output:
+                if writer is None:
+                    writer = csv.DictWriter(output, fieldnames=row)
+                    writer.writeheader()
+                writer.writerow(row)
+                output.flush()
+            states = " | ".join(f"CPU {c}: {readings[c].temperature:.1f} C {row[f'cpu{c}_state']}" for c in cpus)
+            print(f"Cycle {cycle:02} | {states} | {row['plan']} | {row['action']} {owner}->{observed} | {reason}",
+                  flush=True)
+            owner = observed
+            if first_move is not None and cycle > first_move:
+                print(f"Verified feedback: cycle {first_move} moved the worker; cycle {cycle} used a new sensor frame.")
+                return 0
+            if moved:
+                first_move = cycle
+            elif cycle + 1 >= cycles:
+                break
+            previous = hardware.sample(len(physical)) if moved else frame
+    print("No approved migration during this run. Inspect the temperatures and planner reasons.")
+    return 2
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cpus", type=int, nargs=2, metavar=("SOURCE", "DESTINATION"))
+    parser.add_argument("--hot-c", type=float, default=70, help="Measured HOT threshold in Celsius (default 70).")
+    parser.add_argument("--cycles", type=int, default=24, help="Maximum cycles to await the first move (1-60).")
+    parser.add_argument("--csv", type=Path, help="Create a new CSV of scheduler decisions after calibration.")
+    args = parser.parse_args()
+    if not 1 <= args.cycles <= 60:
+        parser.error("Choose 1 to 60 cycles.")
+    try:
+        with (args.csv.open("x", encoding="utf-8", newline="") if args.csv else nullcontext()) as output:
+            return run(WindowsHardware(), args.cpus, args.hot_c, args.cycles, output)
+    except (ValueError, OSError, RuntimeError) as error:
+        print(f"Live scheduling stopped: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

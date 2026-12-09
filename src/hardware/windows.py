@@ -18,6 +18,56 @@ class Processor:
     parked: bool
 
 
+class _CounterValue(ct.Structure):
+    _fields_ = [("status", ct.c_uint32), ("value", ct.c_double)]
+
+
+@contextmanager
+def logical_cpu_loads(cpus):
+    """Yield a reader of interval utilization on each worker-eligible execution lane."""
+    pdh = ct.WinDLL("pdh")
+    handle = wt.HANDLE
+    signatures = {
+        "PdhOpenQueryW": [wt.LPCWSTR, ct.c_size_t, ct.POINTER(handle)],
+        "PdhAddEnglishCounterW": [handle, wt.LPCWSTR, ct.c_size_t, ct.POINTER(handle)],
+        "PdhCollectQueryData": [handle],
+        "PdhGetFormattedCounterValue": [handle, wt.DWORD, ct.c_void_p, ct.POINTER(_CounterValue)],
+        "PdhCloseQuery": [handle],
+    }
+    for name, args in signatures.items():
+        getattr(pdh, name).argtypes = args
+
+    def check(status):
+        if status:
+            raise OSError(f"Windows CPU performance counter error 0x{status & 0xffffffff:08x}")
+
+    query = handle()
+    check(pdh.PdhOpenQueryW(None, 0, ct.byref(query)))
+    try:
+        counters = {}
+        for cpu in cpus:
+            counter = handle()
+            path = rf"\Processor({cpu})\% Processor Time"
+            check(pdh.PdhAddEnglishCounterW(query, path, 0, ct.byref(counter)))
+            counters[cpu] = counter
+        check(pdh.PdhCollectQueryData(query))
+
+        def read():
+            check(pdh.PdhCollectQueryData(query))
+            loads = {}
+            for cpu, counter in counters.items():
+                value = _CounterValue()
+                check(pdh.PdhGetFormattedCounterValue(counter, 0x200, None, ct.byref(value)))
+                if value.status not in (0, 1) or not 0 <= value.value <= 100:
+                    raise ValueError(f"Invalid Windows utilization sample for CPU {cpu}.")
+                loads[cpu] = value.value / 100
+            return loads
+
+        yield read
+    finally:
+        pdh.PdhCloseQuery(query)
+
+
 def select_pair(processors, requested=None):
     eligible = {p.logical: p for p in processors if p.eligible}
     if requested is not None:

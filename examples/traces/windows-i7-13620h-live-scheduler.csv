@@ -1,0 +1,5 @@
+cycle,elapsed_s,thread_id,hot_c,owner_before,observed_after,worker_demand_pct,cpu4_C,cpu4_logical_load_pct,cpu4_physical_load_pct,cpu4_state,cpu2_C,cpu2_logical_load_pct,cpu2_physical_load_pct,cpu2_state,plan,action,reason
+0,1.38,20020,57.0,4,4,65.2,55.5,77.3,44,WARNING,50.5,4.9,17,SAFE,NORMAL,HOLD,Worker below the measured HOT threshold
+1,2.487,20020,57.0,4,4,56.8,55.5,85.9,48,WARNING,51.5,0.0,0,HOT,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold
+2,3.588,20020,57.0,4,2,61.0,57.5,85.8,55,HOT,50.5,0.0,1,SAFE,INTERVENTION_REQUIRED,MOVE,Thermal improvement meets the configured benefit and capacity limits
+3,4.694,20020,57.0,2,2,69.5,52.5,23.7,55,WARNING,56.5,74.6,2,HOT,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold
