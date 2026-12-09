@@ -1,0 +1,157 @@
+"""Single-processor-group Windows topology, thread affinity and Core Temp readings."""
+
+import ctypes as ct
+import math
+import struct
+import sys
+from contextlib import contextmanager
+from ctypes import wintypes as wt
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Processor:
+    logical: int
+    physical: int
+    efficiency: int
+    eligible: bool
+    parked: bool
+
+
+def select_pair(processors, requested=None):
+    eligible = {p.logical: p for p in processors if p.eligible}
+    if requested is not None:
+        if any(cpu not in eligible for cpu in requested):
+            raise ValueError("Choose logical CPUs available to this process.")
+        a, b = (eligible[cpu] for cpu in requested)
+        if a.physical == b.physical or a.efficiency != b.efficiency:
+            raise ValueError("Choose two distinct physical cores of the same efficiency class.")
+        return a, b
+    ordered = sorted(eligible.values(), key=lambda p: (-p.efficiency, p.parked, p.logical))
+    for a in ordered:
+        for b in ordered:
+            if b.efficiency == a.efficiency and b.physical != a.physical:
+                return a, b
+    raise ValueError("Two available physical cores of the same class are required.")
+
+
+class CoreTempData(ct.LittleEndianStructure):
+    """Published CoreTempMappingObjectEx layout through uiStructVersion."""
+
+    _pack_ = 4
+    _fields_ = [
+        ("loads", ct.c_uint32 * 256), ("tj_max", ct.c_uint32 * 128),
+        ("cores", ct.c_uint32), ("sockets", ct.c_uint32), ("temps", ct.c_float * 256),
+        ("vid", ct.c_float), ("speed", ct.c_float), ("fsb", ct.c_float),
+        ("multiplier", ct.c_float), ("cpu_name", ct.c_char * 100),
+        ("fahrenheit", ct.c_uint8), ("delta", ct.c_uint8), ("tdp", ct.c_uint8),
+        ("power", ct.c_uint8), ("version", ct.c_uint32),
+    ]
+
+    def readings(self, core_count):
+        if self.version < 2 or self.sockets != 1 or not 2 <= self.cores <= 256 or self.cores != core_count:
+            raise ValueError("Core Temp must report one socket and match the Windows physical-core count.")
+        if self.delta:
+            raise ValueError("Turn off 'Show delta to Tj. Max' in Core Temp to read absolute temperatures.")
+        temps = tuple(self.temps[:core_count])
+        if self.fahrenheit:
+            temps = tuple((value - 32) / 1.8 for value in temps)
+        loads = tuple(self.loads[:core_count])
+        if any(not math.isfinite(t) or not 0 < t <= 125 for t in temps) or any(load > 100 for load in loads):
+            raise ValueError("Core Temp returned an unavailable or invalid core reading.")
+        return temps, loads
+
+
+class WindowsHardware:
+    def __init__(self):
+        if sys.platform != "win32" or ct.sizeof(ct.c_void_p) != 8:
+            raise ValueError("Run this hardware demo with 64-bit Python on Windows.")
+        self.kernel = ct.WinDLL("kernel32", use_last_error=True)
+        size = ct.c_size_t
+        dword_ptr = ct.POINTER(wt.DWORD)
+        size_ptr = ct.POINTER(size)
+        signatures = {
+            "GetActiveProcessorGroupCount": (wt.WORD, []),
+            "GetCurrentProcess": (wt.HANDLE, []),
+            "GetCurrentThread": (wt.HANDLE, []),
+            "GetCurrentProcessorNumber": (wt.DWORD, []),
+            "GetProcessAffinityMask": (wt.BOOL, [wt.HANDLE, size_ptr, size_ptr]),
+            "SetThreadAffinityMask": (size, [wt.HANDLE, size]),
+            "GetSystemCpuSetInformation": (wt.BOOL, [ct.c_void_p, wt.DWORD, dword_ptr, wt.HANDLE, wt.DWORD]),
+            "OpenFileMappingW": (wt.HANDLE, [wt.DWORD, wt.BOOL, wt.LPCWSTR]),
+            "MapViewOfFile": (ct.c_void_p, [wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, size]),
+            "UnmapViewOfFile": (wt.BOOL, [ct.c_void_p]),
+            "CloseHandle": (wt.BOOL, [wt.HANDLE]),
+        }
+        for name, (result, args) in signatures.items():
+            function = getattr(self.kernel, name)
+            function.argtypes, function.restype = args, result
+        if self.kernel.GetActiveProcessorGroupCount() != 1:
+            raise ValueError("This milestone supports a single Windows processor group.")
+
+    def processors(self):
+        process = self.kernel.GetCurrentProcess()
+        mask, system_mask = ct.c_size_t(), ct.c_size_t()
+        if not self.kernel.GetProcessAffinityMask(process, ct.byref(mask), ct.byref(system_mask)):
+            raise ct.WinError(ct.get_last_error())
+        query = self.kernel.GetSystemCpuSetInformation
+        length = wt.DWORD()
+        query(None, 0, ct.byref(length), process, 0)
+        data = ct.create_string_buffer(length.value)
+        if not query(data, len(data), ct.byref(length), process, 0):
+            raise ct.WinError(ct.get_last_error())
+        processors = []
+        offset = 0
+        while offset < length.value:
+            size, kind = struct.unpack_from("<II", data, offset)
+            if size < 8 or offset + size > length.value:
+                raise ValueError("Windows returned an incomplete CPU set record.")
+            if kind == 0:
+                group, logical, physical, _, _, efficiency, flags = struct.unpack_from("<H6B", data, offset + 12)
+                reserved_elsewhere = (flags & 2) and not (flags & 4)
+                eligible = group == 0 and bool(mask.value & (1 << logical)) and not reserved_elsewhere
+                processors.append(Processor(logical, physical, efficiency, eligible, bool(flags & 1)))
+            offset += size
+        return processors
+
+    def running_cpu(self):
+        return self.kernel.GetCurrentProcessorNumber()
+
+    def _set_mask(self, mask):
+        previous = self.kernel.SetThreadAffinityMask(self.kernel.GetCurrentThread(), mask)
+        if not previous:
+            raise ct.WinError(ct.get_last_error())
+        return previous
+
+    def move_to(self, logical_cpu):
+        return self._set_mask(1 << logical_cpu)
+
+    @contextmanager
+    def pinned(self, logical_cpu):
+        original = self.move_to(logical_cpu)
+        try:
+            yield
+        finally:
+            self._set_mask(original)
+
+    def sample(self, core_count):
+        # Open an existing mapping read-only on each sample so a closed publisher is detected.
+        read_only = 4
+        handle = self.kernel.OpenFileMappingW(read_only, False, "CoreTempMappingObjectEx")
+        if not handle:
+            error = ct.get_last_error()
+            if error == 2:
+                raise ValueError("Start Core Temp 1.21 or later in this Windows session and leave it open.")
+            raise ct.WinError(error)
+        try:
+            size = ct.sizeof(CoreTempData)
+            view = self.kernel.MapViewOfFile(handle, read_only, 0, 0, size)
+            if not view:
+                raise ct.WinError(ct.get_last_error())
+            try:
+                snapshot = CoreTempData.from_buffer_copy(ct.string_at(view, size))
+            finally:
+                self.kernel.UnmapViewOfFile(view)
+        finally:
+            self.kernel.CloseHandle(handle)
+        return snapshot.readings(core_count)
