@@ -6,10 +6,24 @@ from unittest.mock import Mock, patch
 
 from examples.hardware_migration_demo import check_sensor_mapping
 from examples.windows_cpu_topology import report, verification_pairs
-from src.hardware.windows import CoreTempData, Processor, WindowsHardware, core_temp_channels, select_pair
+from src.hardware.windows import CoreTempData, CoreTempExtendedData, Processor, WindowsHardware, core_temp_channels, select_pair
 
 
 class TestHardwareMigration(unittest.TestCase):
+    def test_extended_packet_reports_clocks_and_optional_power(self):
+        packet = bytearray(4740)
+        struct.pack_into("<IIff", packet, 1536, 2, 1, 49, 52)
+        struct.pack_into("<f", packet, 2576, 100)
+        struct.pack_into("<BBBBI", packet, 2684, 0, 0, 1, 1, 2)
+        struct.pack_into("<f", packet, 3204, 14.5)
+        struct.pack_into("<ff", packet, 3716, 31, 0)
+        data = CoreTempExtendedData.from_buffer_copy(packet)
+        telemetry = data.telemetry(2)
+        self.assertEqual(telemetry.clock_mhz, (3100, None))
+        self.assertEqual(telemetry.package_watts, 14.5)
+        data.power = 0
+        self.assertIsNone(data.telemetry(2).package_watts)
+
     def test_report_uses_logical_load_for_sibling_headroom(self):
         hardware = Mock()
         hardware.processors.return_value = [Processor(0, 0, 1, True, False), Processor(1, 0, 1, True, False),

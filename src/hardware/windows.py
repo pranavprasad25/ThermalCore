@@ -125,6 +125,33 @@ class CoreTempData(ct.LittleEndianStructure):
         return temps, loads
 
 
+@dataclass(frozen=True)
+class CoreTempTelemetry:
+    temperatures: tuple
+    loads: tuple
+    clock_mhz: tuple
+    package_watts: float | None
+
+
+class CoreTempExtendedData(CoreTempData):
+    _fields_ = [
+        ("socket_tdp", ct.c_uint32 * 128),
+        ("socket_power", ct.c_float * 128),
+        ("core_multipliers", ct.c_float * 256),
+    ]
+
+    def telemetry(self, core_count):
+        temperatures, loads = self.readings(core_count)
+        clocks = tuple(
+            value if math.isfinite(value) and 0 < value <= 10000 else None
+            for value in (self.fsb * ratio for ratio in self.core_multipliers[:core_count])
+        )
+        watts = self.socket_power[0] if self.power else None
+        if watts is not None and (not math.isfinite(watts) or watts < 0):
+            watts = None
+        return CoreTempTelemetry(temperatures, loads, clocks, watts)
+
+
 class WindowsHardware:
     def __init__(self):
         if sys.platform != "win32" or ct.sizeof(ct.c_void_p) != 8:
@@ -198,6 +225,12 @@ class WindowsHardware:
             self._set_mask(original)
 
     def sample(self, core_count):
+        return self._core_temp_snapshot(CoreTempData).readings(core_count)
+
+    def sample_telemetry(self, core_count):
+        return self._core_temp_snapshot(CoreTempExtendedData).telemetry(core_count)
+
+    def _core_temp_snapshot(self, layout):
         # Open an existing mapping read-only on each sample so a closed publisher is detected.
         read_only = 4
         handle = self.kernel.OpenFileMappingW(read_only, False, "CoreTempMappingObjectEx")
@@ -207,14 +240,13 @@ class WindowsHardware:
                 raise ValueError("Start Core Temp 1.21 or later in this Windows session and leave it open.")
             raise ct.WinError(error)
         try:
-            size = ct.sizeof(CoreTempData)
+            size = ct.sizeof(layout)
             view = self.kernel.MapViewOfFile(handle, read_only, 0, 0, size)
             if not view:
                 raise ct.WinError(ct.get_last_error())
             try:
-                snapshot = CoreTempData.from_buffer_copy(ct.string_at(view, size))
+                return layout.from_buffer_copy(ct.string_at(view, size))
             finally:
                 self.kernel.UnmapViewOfFile(view)
         finally:
             self.kernel.CloseHandle(handle)
-        return snapshot.readings(core_count)

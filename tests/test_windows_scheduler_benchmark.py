@@ -4,6 +4,7 @@ from contextlib import nullcontext
 from unittest.mock import Mock, patch
 
 from examples import windows_scheduler_benchmark as bench
+from src.hardware.windows import CoreTempTelemetry
 
 
 class TestWindowsSchedulerBenchmark(unittest.TestCase):
@@ -22,7 +23,8 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
 
     def test_windows_arm_runs_unpinned_and_counts_hottest_unselected_core(self):
         hardware = Mock()
-        hardware.sample.return_value = ((50., 52., 68.), (10, 20, 30))
+        hardware.sample_telemetry.return_value = CoreTempTelemetry((50., 52., 68.), (10, 20, 30),
+                                                                  (1400., 2200., 3192.2), 12.5)
         with patch.object(bench, "BURSTS", 1), patch.object(bench, "BLOCKS_PER_BURST", 8), \
                 patch.object(bench, "CHUNK", b"test"), patch.object(bench, "logical_cpu_loads", return_value=nullcontext(Mock())), \
                 patch.object(bench, "settle", return_value=((45., 46., 47.), (0, 0, 0))):
@@ -33,6 +35,9 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
         self.assertEqual(metrics["bytes_hashed"], 32)
         self.assertEqual(metrics["peak_C"], 68)
         self.assertEqual(len(samples), 4)
+        self.assertEqual(samples[-1]["package_watts"], 12.5)
+        self.assertEqual(samples[-1]["channel_2_clock_MHz"], 3192.2)
+        self.assertEqual(samples[-1]["sensor_frame"], 1)
 
     def test_differences_compare_equal_work_in_both_orders_and_include_holds(self):
         rows = [dict(pair=pair, mode=mode, bytes_hashed=100, sha256="abc", moves=0,

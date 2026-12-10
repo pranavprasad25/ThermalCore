@@ -61,18 +61,22 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target):
         cpu_start = time.thread_time()
         last_decision_frame = previous
         placement = hardware.pinned(owner) if active else nullcontext()
+        frame_id = 0
+        last_telemetry = None
         with placement:
             for burst in range(BURSTS):
                 for quarter in range(4):
                     for _ in range(BLOCKS_PER_BURST // 4):
                         digest.update(CHUNK)
-                    frame = hardware.sample(count)
+                    telemetry = hardware.sample_telemetry(count)
+                    frame = telemetry.temperatures, telemetry.loads
                     now = time.perf_counter()
-                    if frame != previous:
+                    if telemetry != last_telemetry:
                         changed_at = now
+                        frame_id += 1
                     elif now - changed_at > 3:
                         raise RuntimeError("Sensor frame stopped updating during the benchmark.")
-                    previous = frame
+                    last_telemetry = telemetry
                     temps, _ = frame
                     before = hardware.running_cpu()
                     action, reason = "", ""
@@ -91,9 +95,12 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target):
                             moves += bool(plan.approved)
                             owner = hardware.running_cpu()
                         last_tick, cpu_start, last_decision_frame = now, cpu_now, frame
-                    samples.append(dict(elapsed_s=round(now - start, 4), cpu_before=before,
+                    samples.append(dict(elapsed_s=round(now - start, 4), sensor_frame=frame_id, cpu_before=before,
                                         cpu_after=hardware.running_cpu(), action=action, reason=reason,
-                                        **{f"channel_{i}_C": t for i, t in enumerate(temps)}))
+                                        package_watts=telemetry.package_watts,
+                                        **{f"channel_{i}_C": t for i, t in enumerate(temps)},
+                                        **{f"channel_{i}_clock_MHz": (round(mhz, 1) if mhz is not None else None)
+                                           for i, mhz in enumerate(telemetry.clock_mhz)}))
                 if burst + 1 < BURSTS:
                     time.sleep(.30)
     duration = time.perf_counter() - start
