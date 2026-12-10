@@ -28,6 +28,10 @@ class _CounterValue(ct.Structure):
     _fields_ = [("status", ct.c_uint32), ("value", ct.c_double)]
 
 
+class InvalidCounterInterval(OSError):
+    """Windows could not compute a rate for this individual sampling interval."""
+
+
 @contextmanager
 def logical_cpu_loads(cpus):
     """Yield a reader of interval utilization on each worker-eligible execution lane."""
@@ -63,7 +67,10 @@ def logical_cpu_loads(cpus):
             loads = {}
             for cpu, counter in counters.items():
                 value = _CounterValue()
-                check(pdh.PdhGetFormattedCounterValue(counter, 0x200, None, ct.byref(value)))
+                status = pdh.PdhGetFormattedCounterValue(counter, 0x200, None, ct.byref(value))
+                if (status & 0xffffffff) in (0x800007D6, 0x800007D7, 0x800007D8):
+                    raise InvalidCounterInterval(f"Invalid Windows rate interval for CPU {cpu}.")
+                check(status)
                 if value.status not in (0, 1) or not 0 <= value.value <= 100:
                     raise ValueError(f"Invalid Windows utilization sample for CPU {cpu}.")
                 loads[cpu] = value.value / 100

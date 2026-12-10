@@ -62,3 +62,15 @@ Find a `MOVE` row. Its `owner_before` and `observed_after` should differ. On the
 Exit code 0 means an automatic move and its next decision were verified. Code 2 means the mapping check was inconclusive or the planner approved no move in the configured window. Code 1 reports a sensor, counter, placement, or input error. Original affinity is restored when leaving the run. Use `--cycles` to change the observation window (24 decisions by default, plus one feedback decision if needed).
 
 In the [recorded automatic run](../examples/traces/windows-i7-13620h-live-scheduler.csv), cycle 2 moved thread 20020 from CPU 4 (57.5 °C) to CPU 2 (50.5 °C). In cycle 3, CPU 4 read 52.5 °C and CPU 2 read 56.5 °C. The worker stayed on CPU 2. Its Day 5 thermal state was HOT as its temperature rose, while its measured temperature remained below the configured 57 °C migration threshold. The recorded run demonstrates the feedback mechanism; sustained cooling and throughput gains require matched hardware comparisons.
+
+## Compare against normal Windows scheduling
+
+With Core Temp open, run this command from the repository root. It writes the trial summaries and per-channel samples to a new directory.
+
+```powershell
+python -B -m examples.windows_scheduler_benchmark --output "$env:TEMP\thermoshift-benchmark"
+```
+
+Each trial hashes 16 GiB of identical input using the same burst-and-rest pattern. Windows selects the worker's CPU freely in its arm. The ThermoShift arm starts on logical CPU 4 and can move between CPUs 4 and 2 at the 57 °C demo threshold. Both arms sample every physical-core channel, and the analysis takes the maximum recorded temperature in each trial. Wall-clock time includes waiting between bursts and the active planner's overhead. The benchmark alternates arm order and attempts to bring the second starting peak within 3 °C of the first. It keeps trials with zero approved moves and skips scheduling decisions when Windows cannot compute a utilization rate for that interval.
+
+The recorded six pairs used battery power and the Balanced plan. The average of the sampled trial peaks was 64.5 °C with Windows and 60.5 °C with ThermoShift. Peaks improved in four pairs, tied in one, and increased in one. ThermoShift moved the worker in three of its six trials. Its median paired runtime was 4.2% longer, and five pairs finished slower with ThermoShift. The sampled temperature improved on average in this workload, with a runtime cost. These measurements describe this laptop and setup. Sensor polling can miss brief peaks. [Trial summaries](../examples/traces/windows-i7-13620h-benchmark/trials.csv) · [Raw samples](../examples/traces/windows-i7-13620h-benchmark/samples.csv)
