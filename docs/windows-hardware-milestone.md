@@ -81,6 +81,8 @@ In the [recorded automatic run](../examples/traces/windows-i7-13620h-live-schedu
 
 ## Compare against normal Windows scheduling
 
+Use `--compare-all-cores` in the benchmark to compare the guarded two-core and all-core policies directly. Both arms begin on the same logical CPU, use the same guard thresholds and read the same counters. The benchmark matches starting temperatures across all calibrated channels. The live launcher uses all calibrated cores by default. To run the original two-core experiment directly, pass `--cpus SOURCE DESTINATION` to `examples.live_scheduler_demo`.
+
 To benchmark the same guarded policy used in the live demo, use this command with Core Temp running. It checks for a changed sensor frame at hashing checkpoints once at least 250 ms has elapsed since the last decision. The provider's refresh rate and the workload checkpoint spacing determine when a decision can actually run.
 
 ```powershell

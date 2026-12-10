@@ -21,19 +21,23 @@ def check():
         print("Matplotlib installed." if find_spec("matplotlib") else "For graphics, install requirements.txt.")
     try:
         if sys.platform == "win32":
-            from src.hardware.windows import WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair
+            from src.hardware.windows import WindowsHardware, core_temp_channels, logical_cpu_loads, physical_representatives
             hardware = WindowsHardware()
             topology = hardware.processors()
-            cpus = [p.logical for p in select_pair(topology)]
+            cpus = [p.logical for p in physical_representatives(topology)]
+            if len(cpus) < 2:
+                raise ValueError("Two eligible physical cores are required.")
             hardware.sample(len(core_temp_channels(topology)))
             with logical_cpu_loads(cpus):
                 pass
             print(f"Windows sensors and counters opened for CPUs {cpus}. The live run verifies sensor mapping.")
         elif sys.platform.startswith("linux"):
-            from src.hardware.linux import cpu_counters, sensor_pair, temperatures
-            sensors = sensor_pair(os.sched_getaffinity(0))
+            from src.hardware.linux import cpu_counters, sensor_cores, temperatures
+            sensors = sensor_cores(os.sched_getaffinity(0))
             temps = temperatures(sensors)
-            cpu_counters(sensors)
+            if len(temps) < 2:
+                raise ValueError("Two eligible physical cores with temperatures are required.")
+            cpu_counters(temps)
             print(f"Linux sensors and counters available for CPUs {list(temps)}.")
         else:
             print("Live worker unavailable on this OS. Use simulate.")

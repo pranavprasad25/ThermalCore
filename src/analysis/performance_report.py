@@ -14,18 +14,25 @@ def number(row, key):
     return value
 
 
+def comparison_modes(rows):
+    if any(row["mode"] in ("Two-core", "All-core") for row in rows):
+        return "Two-core", "All-core"
+    return "Windows", "ThermoShift"
+
+
 def matched_pairs(rows):
+    baseline, candidate = comparison_modes(rows)
     pairs = {}
     for row in rows:
         group = pairs.setdefault(row["pair"], {})
         mode = row["mode"]
-        if mode not in ("Windows", "ThermoShift") or mode in group:
-            raise ValueError("Expected exactly one Windows and one ThermoShift arm per pair.")
+        if mode not in (baseline, candidate) or mode in group:
+            raise ValueError(f"Expected exactly one {baseline} and one {candidate} arm per pair.")
         group[mode] = row
     for group in pairs.values():
         if len(group) != 2:
             raise ValueError("Incomplete benchmark pair.")
-        win, shift = group["Windows"], group["ThermoShift"]
+        win, shift = group[baseline], group[candidate]
         if (not win["sha256"] or win["sha256"] != shift["sha256"]
                 or int(win["bytes_hashed"]) != int(shift["bytes_hashed"]) or int(win["bytes_hashed"]) <= 0):
             raise ValueError("Work differed within a pair or is missing.")
@@ -51,13 +58,13 @@ def trial_report(rows):
           f"range [{min(runtimes):+.2f}, {max(runtimes):+.2f}]%")
     both = sum(t < 0 and r <= 0 for t, r in differences)
     print(f"Lower peak with equal or faster runtime: {both}/{len(peaks)} pairs")
-    for mode in ("Windows", "ThermoShift"):
+    for mode in comparison_modes(rows):
         arm = [row for row in rows if row["mode"] == mode]
         duration = sum(number(row, "elapsed_s") for row in arm)
         gib = sum(int(row["bytes_hashed"]) for row in arm) / 2**30
         print(f"{mode}: mean peak {mean(number(r, 'peak_C') for r in arm):.2f} C, "
               f"mean runtime {duration/len(arm):.3f} s, aggregate throughput {gib/duration:.3f} GiB/s")
-        if mode == "ThermoShift":
+        if mode != "Windows":
             counts = [int(row["moves"]) for row in arm]
             if min(counts) < 0:
                 raise ValueError("Move counts must be nonnegative.")
@@ -72,7 +79,7 @@ def sample_report(trials, samples):
     if groups.keys() != {(row["pair"], row["mode"]) for row in trials}:
         raise ValueError("Sample and trial pairs must match.")
     handoffs, decisions = [], []
-    energies = {"Windows": [], "ThermoShift": []}
+    energies = {mode: [] for mode in comparison_modes(trials)}
     exposure = {mode: 0.0 for mode in energies}
     counts = {"MOVE": 0, "HOLD": 0, "SKIP": 0}
     for trial in trials:
@@ -82,7 +89,7 @@ def sample_report(trials, samples):
         if times[0] < 0 or times[-1] > number(trial, "elapsed_s") + .0001 or any(
                 b <= a for a, b in zip(times, times[1:])):
             raise ValueError("Invalid sample timestamps for trial.")
-        if mode == "ThermoShift":
+        if mode != "Windows":
             placements = sum(row["action"] in ("MOVE", "OBSERVED") for row in arm)
             if placements != int(trial["moves"]):
                 raise ValueError("Sample and trial placement counts disagree.")
@@ -153,12 +160,14 @@ def live_report(rows):
             age = times[j] - times[i]
             if rows[j]["owner_before"] != target:
                 break
-            if threshold is not None and number(rows[j], f"cpu{source}_C") < threshold:
+            source_field, target_field = f"cpu{source}_C", f"cpu{target}_C"
+            if threshold is not None and rows[j].get(source_field) and number(rows[j], source_field) < threshold:
                 recoveries.append(age)
                 threshold = None
-            if horizon is not None and horizon <= age <= horizon + 1.5:
-                source_error = number(rows[j], f"cpu{source}_C") - number(row, "projected_source_C")
-                dest_error = number(rows[j], f"cpu{target}_C") - number(row, "projected_destination_C")
+            if (horizon is not None and horizon <= age <= horizon + 1.5
+                    and rows[j].get(source_field) and rows[j].get(target_field)):
+                source_error = number(rows[j], source_field) - number(row, "projected_source_C")
+                dest_error = number(rows[j], target_field) - number(row, "projected_destination_C")
                 errors.append((source_error, dest_error))
                 print(f"Move at {times[i]:.3f} s, forecast +{horizon:g} s, sample +{age:.3f} s: "
                       f"observed minus projected source {source_error:+.2f} C, destination {dest_error:+.2f} C")

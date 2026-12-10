@@ -5,7 +5,7 @@ from io import StringIO
 from unittest.mock import Mock, patch
 
 from examples.hardware_migration_demo import check_sensor_mapping
-from examples.windows_cpu_topology import report, verification_pairs
+from examples.windows_cpu_topology import calibrated_cpus, report, verification_pairs
 from src.hardware.windows import (
     CoreTempData, CoreTempExtendedData, Processor, WindowsHardware,
     _decode_cpu_sets, core_temp_channels, select_pair,
@@ -13,6 +13,21 @@ from src.hardware.windows import (
 
 
 class TestHardwareMigration(unittest.TestCase):
+    def test_calibration_includes_other_efficiency_classes_and_excludes_unverified_cores(self):
+        source = Processor(0, 0, 1, True, False)
+        sibling = Processor(1, 0, 1, True, False)
+        partner = Processor(2, 2, 1, True, False)
+        efficient = Processor(4, 4, 0, True, False)
+        noisy = Processor(6, 6, 0, True, False)
+        excluded = Processor(8, 8, 0, False, False)
+        topology = (source, sibling, partner, efficient, noisy, excluded)
+        successful = ({0, 2}, {0, 4})
+        with patch("examples.windows_cpu_topology.verify_mapping",
+                   side_effect=lambda _hw, pair, _file, **_opts: int(set(pair) not in successful)) as verify:
+            self.assertEqual(calibrated_cpus(Mock(), topology, (source, partner), all_cores=True),
+                             {0: 0, 2: 1, 4: 2})
+        self.assertTrue(all(1 not in call.args[1] and 8 not in call.args[1] for call in verify.call_args_list))
+
     def test_cpu_set_fields_stay_within_their_record(self):
         known = struct.pack("<IIIH6B", 20, 0, 42, 0, 3, 1, 0, 0, 2, 1)
         unknown = struct.pack("<II", 8, 99)

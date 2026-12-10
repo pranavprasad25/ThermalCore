@@ -17,7 +17,7 @@ class TestPerformanceReport(unittest.TestCase):
         worker.running_cpu.return_value = 4
         trace = StringIO()
         with patch.object(linux.os, "sched_getaffinity", create=True, return_value={4, 8}), \
-                patch.object(linux, "sensor_pair", return_value={4: "a", 8: "b"}), \
+                patch.object(linux, "sensor_cores", return_value={4: "a", 8: "b"}), \
                 patch.object(linux, "LinuxWorker", return_value=worker), \
                 patch.object(linux, "temperatures", return_value={4: 50, 8: 45}), \
                 patch.object(linux, "cpu_counters", side_effect=[{4: (10, 2), 8: (10, 9)}, {4: (20, 4), 8: (20, 18)}]), \
