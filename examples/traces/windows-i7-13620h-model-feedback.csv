@@ -1,0 +1,13 @@
+cycle,elapsed_s,thread_id,hot_c,owner_before,observed_after,worker_demand_pct,cpu2_C,cpu2_logical_load_pct,cpu2_physical_load_pct,cpu2_state,cpu4_C,cpu4_logical_load_pct,cpu4_physical_load_pct,cpu4_state,plan,action,reason,projection_horizon_s,projected_source_C,projected_destination_C,projected_pair_peak_reduction_C,estimated_source_power_reduction_W
+0,1.271,4480,70,2,2,58.2,63.5,83.0,43,WARNING,63.5,21.9,9,WARNING,NORMAL,HOLD,Worker below the measured HOT threshold,,,,,
+1,2.38,4480,70,2,2,62.4,65.5,81.7,42,HOT,63.5,26.7,13,WARNING,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold,,,,,
+2,3.484,4480,70,2,2,69.6,66.5,81.6,44,HOT,63.5,16.5,7,WARNING,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold,,,,,
+3,4.586,4480,70,2,2,70.9,86.5,81.6,43,CRITICAL,65.5,10.6,6,HOT,NO_APPROVED_MIGRATION,HOLD,No destination meets thermal and capacity limits,,,,,
+4,5.689,4480,70,2,2,73.8,85.5,81.6,41,CRITICAL,68.5,16.4,9,HOT,NO_APPROVED_MIGRATION,HOLD,No destination meets thermal and capacity limits,,,,,
+5,6.792,4480,70,2,2,69.5,86.5,77.3,40,CRITICAL,67.5,10.8,7,HOT,NO_APPROVED_MIGRATION,HOLD,No destination meets thermal and capacity limits,,,,,
+6,7.895,4480,70,2,2,69.6,84.5,81.6,38,CRITICAL,67.5,13.6,5,HOT,NO_APPROVED_MIGRATION,HOLD,No destination meets thermal and capacity limits,,,,,
+7,8.997,4480,70,2,2,54.0,83.5,81.6,40,CRITICAL,66.5,34.8,12,WARNING,NO_APPROVED_MIGRATION,HOLD,Projected improvement needs additional validation,,,,,
+8,10.099,4480,70,2,2,59.6,84.5,85.8,40,CRITICAL,66.5,31.9,18,WARNING,NO_APPROVED_MIGRATION,HOLD,No destination meets thermal and capacity limits,,,,,
+9,11.202,4480,70,2,2,56.8,84.5,80.2,42,CRITICAL,69.5,30.6,17,HOT,NO_APPROVED_MIGRATION,HOLD,No destination meets thermal and capacity limits,,,,,
+10,12.31,4480,70,2,4,56.6,84.5,84.4,39,CRITICAL,64.5,22.2,14,WARNING,INTERVENTION_REQUIRED,MOVE,Thermal improvement meets the configured benefit and capacity limits,10.0,83.83,64.5,1.58,3.87
+11,13.414,4480,70,4,4,66.7,63.5,30.8,14,WARNING,63.5,81.7,42,WARNING,NORMAL,HOLD,Worker below the measured HOT threshold,,,,,

@@ -62,7 +62,18 @@ def run(hardware, cpus, hot_c, cycles, output=None):
                 row[f"cpu{cpu}_logical_load_pct"] = round(logical_loads[cpu] * 100, 1)
                 row[f"cpu{cpu}_physical_load_pct"] = loads[channels[cpus.index(cpu)]]
                 row[f"cpu{cpu}_state"] = item.status.name
-            row.update(plan=plan.system_status.name, action="MOVE" if moved else "HOLD", reason=reason)
+            row.update(plan=plan.system_status.name, action="MOVE" if moved else "HOLD", reason=reason,
+                       projection_horizon_s="", projected_source_C="", projected_destination_C="",
+                       projected_pair_peak_reduction_C="", estimated_source_power_reduction_W="")
+            if moved:
+                assessment = plan.approved[0].assessment
+                row.update(
+                    projection_horizon_s=controller.scheduler.selector.config.projection_horizon,
+                    projected_source_C=round(assessment.source_after, 2),
+                    projected_destination_C=round(assessment.destination_after, 2),
+                    projected_pair_peak_reduction_C=round(assessment.pair_peak_reduction, 2),
+                    estimated_source_power_reduction_W=round(assessment.marginal_source_power, 2),
+                )
             if output:
                 if writer is None:
                     writer = csv.DictWriter(output, fieldnames=row)
@@ -72,6 +83,11 @@ def run(hardware, cpus, hot_c, cycles, output=None):
             states = " | ".join(f"CPU {c}: {readings[c].temperature:.1f} C {row[f'cpu{c}_state']}" for c in cpus)
             print(f"Cycle {cycle:02} | {states} | {row['plan']} | {row['action']} {owner}->{observed} | {reason}",
                   flush=True)
+            if moved:
+                print(f"  Model projection at +{row['projection_horizon_s']:g} s | "
+                      f"source {row['projected_source_C']:.2f} C, destination {row['projected_destination_C']:.2f} C | "
+                      f"pair peak reduction {row['projected_pair_peak_reduction_C']:.2f} C | "
+                      f"estimated source power reduction {row['estimated_source_power_reduction_W']:.2f} W", flush=True)
             owner = observed
             if first_move is not None and cycle > first_move:
                 print(f"Verified feedback: cycle {first_move} moved the worker; cycle {cycle} used a new sensor frame.")

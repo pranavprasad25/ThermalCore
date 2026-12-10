@@ -28,6 +28,13 @@ class TestLiveWorkerScheduler(unittest.TestCase):
             plan, reason = controller.decide(cycle, readings, worker.cpu, .45, worker)
             self.assertEqual(bool(plan.approved), cycle == 1)
             self.assertEqual(worker.cpu, 2 if cycle == 0 else 4)
+            if cycle == 1:
+                assessment = plan.approved[0].assessment
+                self.assertEqual(assessment.source_before, 60)
+                self.assertEqual(assessment.destination_before, 47)
+                self.assertGreater(assessment.marginal_source_power, 0)
+                self.assertGreater(assessment.pair_peak_reduction, 0)
+                self.assertLess(assessment.destination_after, 55)
         self.assertEqual(worker.moves, [4])
         self.assertEqual(plan.cycle, 2)
         self.assertEqual(plan.detection.snapshot.cores[1].telemetry.temperature, 53)

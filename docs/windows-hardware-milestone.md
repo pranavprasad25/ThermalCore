@@ -31,6 +31,16 @@ On a different single-socket, single-processor-group Windows machine, omit `--cp
 - **Sensor identity.** Core Temp publishes ordered arrays of temperatures and loads. Windows reports physical cores and their logical processors. The demo proposes channel ordinals from the Windows topology, then checks whether the expected channels show opposite load shifts. It ignores the first poll in each phase and uses the median of the remaining samples. Each shift must be at least 15 percentage points and lead all other channels in its direction by at least 5 points. Background activity can make this empirical check inconclusive. [Core Temp shared memory](https://www.alcpu.com/CoreTemp/developers.html) · [Windows CPU topology](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-system_cpu_set_information)
 - **Outcomes.** Exit code 0 means both checks passed. Code 2 means placement succeeded and the load evidence for the sensor mapping was inconclusive. Code 1 means the run could not complete. The CSV includes the observation time in UTC, elapsed time, and every channel so you can inspect the same evidence independently.
 
+## Check the five hardware stages in order
+
+| Stage | Verify before proceeding |
+|---|---|
+| 1. Live per-core sensing | Core Temp is publishing valid absolute temperatures. Confirm the temperature or load changes between sensor samples. |
+| 2. Windows topology and utilization | Run the topology report with `--verify`. Check that both chosen logical CPUs have corroborated channels, distinct physical cores and the same efficiency class. Day 5 uses per-logical-CPU utilization for destination capacity. |
+| 3. Owned test workload | Run the directed move above and check that both phases hashed the same number of blocks. |
+| 4. Windows move | In the same run, check that the worker retains its thread ID and its observed CPU matches the new target. The placement wrapper restores the original affinity on exit. |
+| 5. Day 5 feedback loop | Run the automatic demo below. Look for approval, Windows-confirmed placement and the next decision from a new sensor payload. |
+
 ## Recorded laptop run
 
 The [hardware trace](../examples/traces/windows-i7-13620h-migration.csv) contains observations from the ASUS laptop's Intel Core i7-13620H. Core Temp channel 1 corresponded to Windows CPU 2 and channel 2 to Windows CPU 4 in this run.
@@ -58,6 +68,10 @@ Phase 1 moves the worker deliberately to verify which temperature channels belon
 For each decision, the worker samples physical-core temperatures from Core Temp, reads logical-CPU utilization from Windows, and measures its own CPU time. The scheduler sees the worker on the logical CPU confirmed by Windows. Day 5 evaluates the destination, capacity, projected benefit and workload cooldown. Its power and thermal projections are estimates. Only a worker at or above the measured threshold is eligible to migrate. An approved move changes the affinity of this test thread and must be confirmed by Windows.
 
 Find a `MOVE` row. Its `owner_before` and `observed_after` should differ. On the **very next row**, check that the thread ID is the same, that the owner matches the previous destination, and that the new temperatures, decision, and reason were recorded. `HOLD` can indicate recovery, insufficient benefit, a busy destination, or cooldown. The controller waits for a changed Core Temp payload before replanning and stops if the provider stays unchanged. Core Temp supplies no sensor sequence number, so an individual temperature may legitimately repeat.
+
+The `MOVE` row includes the model's projection horizon, both projected temperatures, predicted peak reduction for the pair, and estimated source power reduction. The next row lists temperatures measured by Core Temp at the next decision. These need not be at the projection horizon. The hardware experiment uses live sensor readings to make each decision and the Day 5 model to estimate the benefit of a proposed move.
+
+In a [second verification at the default 70 °C threshold](../examples/traces/windows-i7-13620h-model-feedback.csv), cycle 10 moved thread 4480 from CPU 2 at 84.5 °C to CPU 4 at 64.5 °C. The model projected a 1.58 °C reduction in the pair's peak versus keeping the workload in place, over a 10-second horizon. After 1.10 seconds, both sensors read 63.5 °C. Cycle 11 evaluated that new sample and held the same thread on CPU 4 with status `NORMAL`.
 
 Exit code 0 means an automatic move and its next decision were verified. Code 2 means the mapping check was inconclusive or the planner approved no move in the configured window. Code 1 reports a sensor, counter, placement, or input error. Original affinity is restored when leaving the run. Use `--cycles` to change the observation window (24 decisions by default, plus one feedback decision if needed).
 
