@@ -37,3 +37,16 @@ The mean of the six trial peaks was 72.5 °C with Windows and 75.0 °C with Ther
 | 6 | 54.5 °C | 75.5 °C | 0.26 s |
 
 CPU 2 set the hottest measured temperature in each of these runs while it was still hosting the pinned burst. In the other three runs, the peak appeared later on physical core 6, outside the migration pair. The destination's starting temperature described its headroom at the decision, while the full burst consumed that headroom. These observations show where and when the peaks happened. The trace contains no frequency or package-power measurements to isolate the effects of boosting and background activity. [Burst samples](../examples/traces/windows-i7-13620h-matched-burst/samples.csv)
+
+## Matched-start experiment with Windows processor preferences
+
+The prototype asked Windows to prefer a cooler physical core and left the worker's affinity unrestricted. A hint required a worker on one of the verified cores, within 2 °C of the hottest reading and at or above the test threshold. The destination had to be at least 4 °C cooler and at or below 25% logical utilization. The preference was cleared on observation or at the first checkpoint after 2.2 seconds. A hint was counted as observed only if a later hashing checkpoint checked in on that physical core before expiry. Windows could also have chosen that placement independently.
+
+Both configurations ran on battery with the Balanced plan. Each included six pairs of the same 16 GiB benchmark, with accepted starts within 3 °C on the system peak and each candidate core. The second configuration used physical cores 6 and 4 after the first run showed those cores handled much of the Windows workload, and it used a lower threshold to exercise the policy on battery.
+
+| Configuration | Mean Windows peak | Mean ThermoShift peak | Median paired runtime difference | Hints issued / observed |
+|---|---:|---:|---:|---:|
+| [CPUs 6 and 2, 57 °C](../examples/traces/windows-i7-13620h-preferred-matched/trials.csv) | 67.00 °C | 59.00 °C | +4.24% | 1 / 0 |
+| [CPUs 6 and 4, 53 °C](../examples/traces/windows-i7-13620h-preferred-matched-heavier-pair/trials.csv) | 56.17 °C | 55.00 °C | +0.38% | 8 / 5 |
+
+In the second configuration, successful observations occurred in four ThermoShift trials. The system peak was lower in three pairs, tied in one, and higher in two. Median runtime increased by about 0.06 seconds. The first configuration's apparent cooling occurred without any observed moves. The results do not demonstrate a cooling gain without a throughput cost, so the prototype was kept out of the default policy. [First run samples](../examples/traces/windows-i7-13620h-preferred-matched/samples.csv) · [Second run samples](../examples/traces/windows-i7-13620h-preferred-matched-heavier-pair/samples.csv)
