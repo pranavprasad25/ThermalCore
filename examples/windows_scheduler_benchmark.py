@@ -10,6 +10,8 @@ from pathlib import Path
 from statistics import mean, median
 
 from examples.hardware_migration_demo import run as verify_mapping
+from examples.windows_cpu_topology import verification_pairs
+from src.hardware.cooler_core_hints import CoolerCoreHints
 from src.hardware.live_scheduler import LiveWorkerScheduler
 from src.hardware.windows import InvalidCounterInterval, WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair
 from src.scheduler import CoreTelemetry
@@ -44,15 +46,18 @@ def settle(hardware, count, target, channels=()):
         time.sleep(1)
 
 
-def trial(hardware, cpus, channels, count, mode, hot_c, target):
+def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology=None):
     active = mode == "ThermoShift"
-    controller = LiveWorkerScheduler(hot_c) if active else None
+    use_hints = active and hint_topology is not None
+    controller = LiveWorkerScheduler(hot_c) if active and not use_hints else None
     digest = hashlib.sha256()
     samples = []
     moves = 0
     owner = cpus[0]
     # Open and prime the same utilization counters in both arms, outside the timed work.
-    with logical_cpu_loads(cpus) as read_loads:
+    monitored_cpus = tuple(p.logical for p in hint_topology[0]) if hint_topology else cpus
+    counter_options = {"omit_invalid": True} if hint_topology else {}
+    with logical_cpu_loads(monitored_cpus, **counter_options) as read_loads:
         previous = settle(hardware, count, target, channels)
         initial_temperatures = previous[0]
         initial_peak = max(initial_temperatures)
@@ -60,10 +65,12 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target):
         changed_at = last_tick = start
         cpu_start = time.thread_time()
         last_decision_frame = previous
-        placement = hardware.pinned(owner) if active else nullcontext()
+        placement = hardware.preferred_cpu() if use_hints else (
+            hardware.pinned(owner) if controller else nullcontext())
         frame_id = 0
         last_telemetry = None
-        with placement:
+        with placement as set_preferred:
+            hints = CoolerCoreHints(*hint_topology, hot_c, set_preferred) if use_hints else None
             for burst in range(BURSTS):
                 for quarter in range(4):
                     for _ in range(BLOCKS_PER_BURST // 4):
@@ -80,6 +87,9 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target):
                     temps, _ = frame
                     before = hardware.running_cpu()
                     action, reason = "", ""
+                    if hints:
+                        action, reason = hints.observe(now, before)
+                        moves += action == "OBSERVED"
                     if now - last_tick >= 1.05 and frame != last_decision_frame:
                         cpu_now = time.thread_time()
                         demand = min(1., (cpu_now - cpu_start) / (now - last_tick))
@@ -88,12 +98,15 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target):
                         except InvalidCounterInterval as error:
                             loads = None
                             action, reason = "SKIP", str(error)
-                        if active and loads is not None:
+                        if controller and loads is not None:
                             readings = {c: CoreTelemetry(temps[ch], loads[c], None) for c, ch in zip(cpus, channels)}
                             plan, reason = controller.decide(now - start, readings, owner, demand, hardware)
                             action = "MOVE" if plan.approved else "HOLD"
                             moves += bool(plan.approved)
                             owner = hardware.running_cpu()
+                        if hints and not action and loads is not None:
+                            action, reason = hints.decide(now, hardware.running_cpu(), temps,
+                                                          last_decision_frame[0], now - last_tick, loads)
                         last_tick, cpu_start, last_decision_frame = now, cpu_now, frame
                     samples.append(dict(elapsed_s=round(now - start, 4), sensor_frame=frame_id, cpu_before=before,
                                         cpu_after=hardware.running_cpu(), action=action, reason=reason,
@@ -132,6 +145,17 @@ def run(args):
     channels = tuple(mapping[p.physical] for p in pair)
     if verify_mapping(hardware, cpus, None) and verify_mapping(hardware, cpus[::-1], None):
         raise RuntimeError("Sensor mapping inconclusive. No timed trials started.")
+    hint_topology = None
+    if args.cooler_core_hints:
+        verified = {p.physical for p in pair}
+        for first, second in verification_pairs(topology):
+            physical = {first.physical, second.physical}
+            targets = (first.logical, second.logical)
+            if physical <= verified or not (verify_mapping(hardware, targets, None)
+                                             and verify_mapping(hardware, targets[::-1], None)):
+                verified.update(physical)
+        hint_topology = (tuple(p for p in topology if p.physical in verified), mapping)
+        print(f"Verified physical cores for hints: {sorted(verified)}", flush=True)
     args.output.mkdir(parents=True, exist_ok=False)
     results = []
     with (args.output / "trials.csv").open("x", newline="", encoding="utf-8") as summary, (
@@ -140,10 +164,12 @@ def run(args):
         for index in range(args.pairs):
             modes = ("Windows", "ThermoShift") if index % 2 == 0 else ("ThermoShift", "Windows")
             for attempt in range(1, 4):
-                first = trial(hardware, cpus, channels, len(mapping), modes[0], args.hot_c, None)
+                first = trial(hardware, cpus, channels, len(mapping), modes[0], args.hot_c, None,
+                              hint_topology=hint_topology)
                 target = tuple(first[0][f"start_channel_{i}_C"] for i in range(len(mapping)))
                 try:
-                    second = trial(hardware, cpus, channels, len(mapping), modes[1], args.hot_c, target)
+                    second = trial(hardware, cpus, channels, len(mapping), modes[1], args.hot_c, target,
+                                   hint_topology=hint_topology)
                 except StartTemperatureMismatch as error:
                     line = f"Pair {index + 1}, attempt {attempt}, {modes[0]} completed, {modes[1]} never started. {error}"
                     print(line, flush=True)
@@ -178,6 +204,7 @@ if __name__ == "__main__":
     parser.add_argument("--cpus", type=int, nargs=2, default=(4, 2))
     parser.add_argument("--hot-c", type=float, default=57)
     parser.add_argument("--pairs", type=int, default=6)
+    parser.add_argument("--cooler-core-hints", action="store_true", help="Test same-class Windows hints across verified cores.")
     args = parser.parse_args()
     if args.pairs < 2 or args.pairs % 2:
         parser.error("Choose a positive even number of pairs for balanced run order.")

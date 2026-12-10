@@ -33,7 +33,7 @@ class InvalidCounterInterval(OSError):
 
 
 @contextmanager
-def logical_cpu_loads(cpus):
+def logical_cpu_loads(cpus, *, omit_invalid=False):
     """Yield a reader of interval utilization on each worker-eligible execution lane."""
     pdh = ct.WinDLL("pdh")
     handle = wt.HANDLE
@@ -69,6 +69,8 @@ def logical_cpu_loads(cpus):
                 value = _CounterValue()
                 status = pdh.PdhGetFormattedCounterValue(counter, 0x200, None, ct.byref(value))
                 if (status & 0xffffffff) in (0x800007D6, 0x800007D7, 0x800007D8):
+                    if omit_invalid:
+                        continue
                     raise InvalidCounterInterval(f"Invalid Windows rate interval for CPU {cpu}.")
                 check(status)
                 if value.status not in (0, 1) or not 0 <= value.value <= 100:
@@ -165,6 +167,7 @@ class WindowsHardware:
             "GetCurrentProcess": (wt.HANDLE, []),
             "GetCurrentThread": (wt.HANDLE, []),
             "GetCurrentProcessorNumber": (wt.DWORD, []),
+            "SetThreadIdealProcessor": (wt.DWORD, [wt.HANDLE, wt.DWORD]),
             "GetProcessAffinityMask": (wt.BOOL, [wt.HANDLE, size_ptr, size_ptr]),
             "SetThreadAffinityMask": (size, [wt.HANDLE, size]),
             "GetSystemCpuSetInformation": (wt.BOOL, [ct.c_void_p, wt.DWORD, dword_ptr, wt.HANDLE, wt.DWORD]),
@@ -206,6 +209,21 @@ class WindowsHardware:
 
     def running_cpu(self):
         return self.kernel.GetCurrentProcessorNumber()
+
+    def _set_ideal_cpu(self, cpu):
+        previous = self.kernel.SetThreadIdealProcessor(self.kernel.GetCurrentThread(), cpu)
+        if previous == 0xffffffff:
+            raise ct.WinError(ct.get_last_error())
+        return previous
+
+    @contextmanager
+    def preferred_cpu(self):
+        """Apply a Windows scheduling hint while keeping the original affinity."""
+        original = self._set_ideal_cpu(64)  # MAXIMUM_PROCESSORS queries the hint on x64.
+        try:
+            yield lambda cpu: self._set_ideal_cpu(original if cpu is None else cpu)
+        finally:
+            self._set_ideal_cpu(original)
 
     def _set_mask(self, mask):
         previous = self.kernel.SetThreadAffinityMask(self.kernel.GetCurrentThread(), mask)

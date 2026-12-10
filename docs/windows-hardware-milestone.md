@@ -89,4 +89,12 @@ Each trial hashes 16 GiB of identical input using the same burst-and-rest patter
 
 The `samples.csv` trace includes `channel_N_clock_MHz` and `package_watts` from the same Core Temp shared-memory snapshot as the temperatures. Clock speed is the reported per-core multiplier times the base clock. It is a sampled reading, with no effective frequency averaged over the interval. Package watts represent the processor package as a whole. A blank means the provider did not supply a valid power or clock reading. The `sensor_frame` number increments when the payload changes, so adjacent benchmark checkpoints can share a frame. The provider has no published sample timestamp. [Core Temp shared-memory layout](https://www.alcpu.com/CoreTemp/developers.html)
 
+To reproduce the experimental Windows hint comparison, use a new output directory and the following command:
+
+```powershell
+python -B -m examples.windows_scheduler_benchmark --cooler-core-hints --cpus 6 4 --hot-c 51 --output "$env:TEMP\thermoshift-hints"
+```
+
+The 51 °C demo threshold makes the policy observable under a light workload. The benchmark first corroborates sensor mappings, then gives Windows a temporary preference for a distinct same-class physical core when it has projected temperature headroom and at most 25% logical CPU utilization. The benchmark keeps the existing matched-start checks for the system peak and the two reference cores. `HINT` records a request, `OBSERVED` means a later hashing checkpoint found the worker on the preferred physical core, and `EXPIRED` means no such placement was observed within the window. The `moves` column counts observations for this mode. Windows retains control of placement, and the default benchmark continues to use the Day 5 policy.
+
 The recorded six pairs used battery power and the Balanced plan. The average of the sampled trial peaks was 64.5 °C with Windows and 60.5 °C with ThermoShift. Peaks improved in four pairs, tied in one, and increased in one. ThermoShift moved the worker in three of its six trials. Its median paired runtime was 4.2% longer, and five pairs finished slower with ThermoShift. The sampled temperature improved on average in this workload, with a runtime cost. These measurements describe this laptop and setup. Sensor polling can miss brief peaks. [Trial summaries](../examples/traces/windows-i7-13620h-benchmark/trials.csv) · [Raw samples](../examples/traces/windows-i7-13620h-benchmark/samples.csv)
