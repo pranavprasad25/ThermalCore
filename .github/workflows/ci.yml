@@ -17,6 +17,14 @@ jobs:
             python-version: '3.10'
           - os: windows-latest
             python-version: '3.13'
+          - os: macos-latest
+            python-version: '3.14'
+          - os: ubuntu-latest
+            python-version: '3.11'
+          - os: windows-latest
+            python-version: '3.12'
+          - os: ubuntu-latest
+            python-version: '3.15'
 
     env:
       MPLBACKEND: Agg
@@ -29,9 +37,54 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Run without third-party packages
+        run: python -S thermoshift.py simulate --cores 1 --trace --steps 1
       - name: Install dependencies
-        run: python -m pip install matplotlib pytest flake8
+        run: python -m pip install -r requirements.txt pytest flake8
       - name: Check syntax and undefined names
-        run: python -m flake8 src tests examples --select=E9,F63,F7,F82
+        run: python -m flake8 src tests examples thermoshift.py --select=E9,F63,F7,F82
       - name: Run tests
         run: python -m pytest -q
+
+  portable:
+    name: Build portable ThermoShift for ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: macos-15
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Bundle the interpreter, simulator and dashboard
+        run: python -m PyInstaller --noconfirm --onedir --name thermoshift --paths . --hidden-import matplotlib.backends.backend_tkagg thermoshift.py
+      - name: Test the bundled executable outside the checkout
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          app="$GITHUB_WORKSPACE/dist/thermoshift/thermoshift"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then app="$app.exe"; fi
+          "$app" check
+          "$app" simulate --cores 1 --steps 1 --trace
+          "$app" simulate --cores 12 --steps 1 --output dashboard.png
+          test -s dashboard.png
+      - name: Archive the application with executable permissions
+        run: tar -czf thermoshift-${{ matrix.target }}.tar.gz -C dist thermoshift
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thermoshift-${{ matrix.target }}
+          path: thermoshift-${{ matrix.target }}.tar.gz

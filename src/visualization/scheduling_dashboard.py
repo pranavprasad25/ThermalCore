@@ -281,14 +281,20 @@ class SchedulingDashboard:
         xlabel = "Simulation time (s)" if self.performance_view else "Simulation time (s)   ·   Dashed: forecast   ·   Ring: flagged core"
         axis.set_xlabel(xlabel, color=_MUTED, fontsize=9)
         axis.set_ylabel("CPU utilization (%)" if self.performance_view else "Temperature (°C)", color=_MUTED, fontsize=9)
-        legend = axis.legend(loc="upper left", ncols=3, fontsize=8, facecolor=_PANEL, edgecolor=_GRID, labelcolor=_TEXT)
-        if legend is not None:
-            legend.set_zorder(8)
+        if self.focus is not None or len(first.cores) <= 8:
+            axis.legend(loc="upper left", ncols=3, fontsize=8, facecolor=_PANEL,
+                        edgecolor=_GRID, labelcolor=_TEXT).set_zorder(8)
 
     def _draw_utilization(self, current: MulticoreCycle, limit: float) -> None:
         axis = self.utilization
         labels = []
-        for index, state in enumerate(current.snapshot.cores):
+        states = current.snapshot.cores
+        if self.focus is not None:
+            states = [state for state in states if state.core_id == self.focus]
+        elif len(states) > 8:
+            states = sorted(states, key=lambda state: current.utilization_after.get(state.core_id, 0), reverse=True)[:8]
+            axis.set_title("Eight busiest cores", loc="left", color=_TEXT, fontweight="bold", fontsize=12)
+        for index, state in enumerate(states):
             core = state.core_id
             before = state.telemetry.utilization
             after = current.utilization_after.get(core)

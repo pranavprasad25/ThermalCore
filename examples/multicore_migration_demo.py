@@ -5,8 +5,16 @@ from src.simulation.multicore import MulticoreThermoShiftSimulation
 from src.thermal import ThermalConfig
 
 
-def migration_scenario() -> MulticoreThermoShiftSimulation:
-    return MulticoreThermoShiftSimulation({0: 94, 1: 44, 2: 50, 3: 55}, {
+def _scenario(core_count, temperatures, assignments, **settings):
+    if type(core_count) is not int or core_count < 1:
+        raise ValueError("Choose at least one simulated core.")
+    temperatures = {i: temperatures.get(i, temperatures[1]) for i in range(core_count)}
+    assignments = {i: assignments.get(i, ()) for i in temperatures}
+    return MulticoreThermoShiftSimulation(temperatures, assignments, **settings)
+
+
+def migration_scenario(core_count: int = 4) -> MulticoreThermoShiftSimulation:
+    return _scenario(core_count, {0: 94, 1: 44, 2: 50, 3: 55}, {
         0: (SchedulableWorkload("encoder", .42), SchedulableWorkload("service", .4, migratable=False)),
         1: (SchedulableWorkload("indexer", .18),),
         2: (SchedulableWorkload("telemetry", .24),),
@@ -14,9 +22,9 @@ def migration_scenario() -> MulticoreThermoShiftSimulation:
     })
 
 
-def heating_scenario() -> MulticoreThermoShiftSimulation:
+def heating_scenario(core_count: int = 3) -> MulticoreThermoShiftSimulation:
     """Heat a fully loaded core from 59 °C, then observe the next scheduling decision."""
-    return MulticoreThermoShiftSimulation(
+    return _scenario(core_count,
         {0: 59, 1: 57, 2: 59},
         {
             0: (SchedulableWorkload("service", .55), SchedulableWorkload("encoder", .45)),

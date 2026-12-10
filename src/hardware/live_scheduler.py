@@ -1,4 +1,4 @@
-"""Apply Day 5 plans to a single owned Windows worker using live core telemetry."""
+"""Apply Day 5 plans to a single owned worker using live core telemetry."""
 
 import time
 
@@ -43,7 +43,7 @@ class LiveWorkerScheduler:
             requested = time.perf_counter_ns()
             hardware.move_to(destination)
             if hardware.running_cpu() != destination:
-                raise RuntimeError("Windows did not confirm the planned placement.")
+                raise RuntimeError("The operating system did not confirm the planned placement.")
             confirmed = time.perf_counter_ns()
             self.last_handoff_us = (confirmed - requested) / 1000
             self.last_decision_to_placement_us = (confirmed - started) / 1000

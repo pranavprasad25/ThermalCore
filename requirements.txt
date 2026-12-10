@@ -1,0 +1,2 @@
+# Optional for --show and --output. Terminal simulation uses the standard library.
+matplotlib>=3.6
