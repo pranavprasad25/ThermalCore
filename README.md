@@ -36,9 +36,11 @@ Click **Step** to follow the modeled workload. On a machine without a graphical 
 
 Run `thermoshift.py check` with your selected Python to inspect the hardware before starting a workload. Then use `thermoshift.py live --cycles 12` with the same interpreter. The portable executable accepts the same commands. A live run can finish with every decision marked **HOLD** if there is no suitable cooler destination.
 
+Live scheduling considers all eligible physical cores with verified sensor mappings and usable telemetry. It uses one logical CPU per physical core and compares projected temperature, capacity after the move, and migration cost. On hybrid processors the candidate pool includes both performance and efficiency cores.
+
 | Platform | Live worker requirements |
 |---|---|
-| Windows | 64-bit Python or the Windows build, one processor group and socket, two eligible same-class physical cores, Windows performance counters, and Core Temp 1.21+ running with absolute per-core readings. The run verifies the sensor mapping before scheduling. |
+| Windows | 64-bit Python or the Windows build, one processor group and socket, at least two eligible physical cores, Windows performance counters, and Core Temp 1.21+ running with absolute per-core readings. The run verifies each candidate's sensor mapping before scheduling. |
 | Linux | Thread affinity, readable `/proc/stat`, and two eligible physical cores with Intel `coretemp` package and core labels in sysfs. The worker uses the kernel's package and physical-core IDs to match temperatures to CPUs. |
 | macOS and laptops without compatible sensors | Use the simulator, including the dashboard and trace. |
 
@@ -54,6 +56,6 @@ python thermoshift.py stats live.csv
 python thermoshift.py stats trials.csv --samples samples.csv
 ```
 
-The last command takes the two files from one Windows benchmark. It reports paired cooling and runtime changes, throughput, placements per minute, measured handoff latency, and sampled package energy when available. For a live trace, it reports how soon the source was first sampled below HOT and compares projected source and destination temperatures with a sample at the forecast horizon. A later move, a short trace, or a late sample can leave a forecast unscored. See the [laptop performance analysis](docs/laptop-performance.md) for measured results and limitations.
+The last command takes the two files from one Windows benchmark. It reports paired cooling and runtime changes, throughput, placements per minute, measured handoff latency, and sampled package energy when available. For a live trace, it reports how soon the source was first sampled below HOT and compares projected source and destination temperatures with a sample at the forecast horizon. A later move, a short trace, or a late sample can leave a forecast unscored. See the [laptop performance analysis](docs/laptop-performance.md) and the [all-core comparison](docs/windows-scheduler-experiments.md#all-core-versus-two-core-scheduling).
 
 [MIT License](LICENSE)

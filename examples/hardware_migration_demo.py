@@ -24,9 +24,9 @@ def check_sensor_mapping(source_loads, destination_loads, source_channel, destin
             and all(change - destination >= 5 for i, change in enumerate(changes) if i != destination_channel))
 
 
-def run(hardware, requested, output):
+def run(hardware, requested, output, *, same_class=True):
     cpus = hardware.processors()
-    source, destination = select_pair(cpus, requested)
+    source, destination = select_pair(cpus, requested, same_class=same_class)
     # Windows CoreIndex can be sparse. Check these proposed Core Temp channel ordinals
     # against the measured load transfer before concluding that the mapping is valid.
     physical = core_temp_channels(cpus)

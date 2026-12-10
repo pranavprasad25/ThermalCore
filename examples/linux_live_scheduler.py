@@ -5,15 +5,14 @@ import csv
 import os
 import time
 
-from src.hardware.linux import LinuxWorker, cpu_counters, sensor_pair, temperatures, utilization
+from src.hardware.linux import LinuxWorker, cpu_counters, sensor_cores, temperatures, utilization
 from src.hardware.live_scheduler import LiveWorkerScheduler
 from src.scheduler import CoreTelemetry
 
 
 def run(hot_c, cycles, output=None):
     controller = LiveWorkerScheduler(hot_c, guarded_handoff=True)
-    sensors = sensor_pair(os.sched_getaffinity(0))
-    temperatures(sensors)
+    sensors = sensor_cores(os.sched_getaffinity(0))
     worker = LinuxWorker()
     owner = next(iter(sensors))
     print(f"Linux live worker on logical CPUs {tuple(sensors)}. Measured HOT threshold {hot_c:g} C.")
@@ -23,7 +22,7 @@ def run(hot_c, cycles, output=None):
     writer = None
     with worker.pinned(owner):
         for tick in range(cycles):
-            before = cpu_counters(sensors)
+            before = cpu_counters(sensors, omit_invalid=True)
             begin = time.monotonic()
             cpu_start = time.thread_time()
             while time.monotonic() - begin < .5:
@@ -31,9 +30,12 @@ def run(hot_c, cycles, output=None):
             time.sleep(max(0, 1 - (time.monotonic() - begin)))
             elapsed = time.monotonic()
             demand = min(1., (time.thread_time() - cpu_start) / (elapsed - begin))
-            loads = utilization(before, cpu_counters(sensors))
+            loads = utilization(before, cpu_counters(sensors, omit_invalid=True), omit_invalid=True)
             temps = temperatures(sensors)
-            readings = {cpu: CoreTelemetry(temp, loads[cpu], None) for cpu, temp in temps.items()}
+            if owner not in temps or owner not in loads:
+                print(f"Cycle {tick} | SKIP | Worker CPU {owner} telemetry unavailable", flush=True)
+                continue
+            readings = {cpu: CoreTelemetry(temps.get(cpu), loads.get(cpu), None) for cpu in sensors}
             source = owner
             plan, reason = controller.decide(elapsed - start, readings, owner, demand, worker)
             owner = worker.running_cpu()
@@ -45,7 +47,7 @@ def run(hot_c, cycles, output=None):
                            projection_horizon_s=controller.scheduler.selector.config.projection_horizon if move else None,
                            projected_source_C=move.source_after if move else None,
                            projected_destination_C=move.destination_after if move else None)
-                row.update({f"cpu{cpu}_C": temp for cpu, temp in temps.items()})
+                row.update({f"cpu{cpu}_C": temps.get(cpu) for cpu in sensors})
                 if writer is None:
                     writer = csv.DictWriter(output, fieldnames=row)
                     writer.writeheader()

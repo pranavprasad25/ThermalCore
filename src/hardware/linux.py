@@ -5,8 +5,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
-def sensor_pair(eligible, sysfs=Path("/sys")):
-    """Join Intel coretemp labels to kernel package/core IDs, including sparse IDs."""
+def sensor_cores(eligible, sysfs=Path("/sys")):
+    """Find one available logical CPU per physical core with readable Intel coretemp data."""
     by_core = {}
     for device in sorted((sysfs / "class/hwmon").glob("hwmon*")):
         name = device / "name"
@@ -25,23 +25,36 @@ def sensor_pair(eligible, sysfs=Path("/sys")):
     chosen = {}
     for cpu in sorted(eligible):
         topology = sysfs / f"devices/system/cpu/cpu{cpu}/topology"
-        key = (int((topology / "physical_package_id").read_text()), int((topology / "core_id").read_text()))
-        sensor = by_core.get(key)
-        if sensor and sensor not in chosen.values():
-            chosen[cpu] = sensor
-            if len(chosen) == 2:
-                return chosen
-    raise ValueError("Linux live scheduling needs two eligible physical cores with labeled Intel coretemp sensors.")
+        try:
+            key = (int((topology / "physical_package_id").read_text()), int((topology / "core_id").read_text()))
+            sensor = by_core.get(key)
+            if sensor is None or sensor in chosen.values() or not 0 < read_temperature(sensor) <= 125:
+                continue
+        except (OSError, ValueError):
+            continue
+        chosen[cpu] = sensor
+    if len(chosen) < 2:
+        raise ValueError("Linux live scheduling needs two eligible physical cores with labeled Intel coretemp sensors.")
+    return chosen
+
+
+def read_temperature(path):
+    return int(path.read_text()) / 1000
 
 
 def temperatures(sensors):
-    values = {cpu: int(path.read_text()) / 1000 for cpu, path in sensors.items()}
-    if any(not 0 < value <= 125 for value in values.values()):
-        raise ValueError("Linux returned an unavailable per-core temperature.")
+    values = {}
+    for cpu, path in sensors.items():
+        try:
+            reading = read_temperature(path)
+        except (OSError, ValueError):
+            continue
+        if 0 < reading <= 125:
+            values[cpu] = reading
     return values
 
 
-def cpu_counters(cpus, stat=Path("/proc/stat")):
+def cpu_counters(cpus, stat=Path("/proc/stat"), *, omit_invalid=False):
     counters = {}
     for line in stat.read_text().splitlines():
         fields = line.split()
@@ -54,17 +67,21 @@ def cpu_counters(cpus, stat=Path("/proc/stat")):
             if len(ticks) < 5:
                 raise ValueError("Incomplete Linux CPU utilization counters.")
             counters[cpu] = sum(ticks), ticks[3] + ticks[4]
-    if counters.keys() != set(cpus):
+    if not omit_invalid and counters.keys() != set(cpus):
         raise ValueError("A selected CPU disappeared from /proc/stat.")
     return counters
 
 
-def utilization(previous, current):
+def utilization(previous, current, *, omit_invalid=False):
     loads = {}
     for cpu, (total, idle) in current.items():
+        if omit_invalid and cpu not in previous:
+            continue
         elapsed = total - previous[cpu][0]
         idle_delta = idle - previous[cpu][1]
         if elapsed <= 0 or not 0 <= idle_delta <= elapsed:
+            if omit_invalid:
+                continue
             raise ValueError("Linux returned an invalid CPU utilization interval.")
         loads[cpu] = 1 - idle_delta / elapsed
     return loads
