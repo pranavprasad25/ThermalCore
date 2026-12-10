@@ -9,6 +9,10 @@ from ctypes import wintypes as wt
 from dataclasses import dataclass
 
 
+# LoadLibraryExW flag for DLLs shipped with Windows.
+_LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x00000800
+
+
 @dataclass(frozen=True)
 class Processor:
     logical: int
@@ -35,7 +39,7 @@ class InvalidCounterInterval(OSError):
 @contextmanager
 def logical_cpu_loads(cpus, *, omit_invalid=False):
     """Yield a reader of interval utilization on each worker-eligible execution lane."""
-    pdh = ct.WinDLL("pdh")
+    pdh = ct.WinDLL("pdh.dll", winmode=_LOAD_LIBRARY_SEARCH_SYSTEM32)
     handle = wt.HANDLE
     signatures = {
         "PdhOpenQueryW": [wt.LPCWSTR, ct.c_size_t, ct.POINTER(handle)],
@@ -154,11 +158,34 @@ class CoreTempExtendedData(CoreTempData):
         return CoreTempTelemetry(temperatures, loads, clocks, watts)
 
 
+def _decode_cpu_sets(data, mask):
+    """Read only fields covered by each Windows CPU set record's own size."""
+    processors = []
+    offset = 0
+    while offset < len(data):
+        remaining = len(data) - offset
+        if remaining < 8:
+            raise ValueError("Windows returned an incomplete CPU set header.")
+        size, kind = struct.unpack_from("<II", data, offset)
+        if not 8 <= size <= remaining:
+            raise ValueError("Windows returned an invalid CPU set record size.")
+        if kind == 0:
+            # The last field used below is AllFlags at byte 19 of this record.
+            if size < 20:
+                raise ValueError("Windows returned an incomplete CPU set record.")
+            group, logical, physical, _, _, efficiency, flags = struct.unpack_from("<H6B", data, offset + 12)
+            reserved_elsewhere = (flags & 2) and not (flags & 4)
+            eligible = group == 0 and bool(mask & (1 << logical)) and not reserved_elsewhere
+            processors.append(Processor(logical, physical, efficiency, eligible, bool(flags & 1)))
+        offset += size
+    return processors
+
+
 class WindowsHardware:
     def __init__(self):
         if sys.platform != "win32" or ct.sizeof(ct.c_void_p) != 8:
             raise ValueError("Run this hardware demo with 64-bit Python on Windows.")
-        self.kernel = ct.WinDLL("kernel32", use_last_error=True)
+        self.kernel = ct.WinDLL("kernel32.dll", use_last_error=True, winmode=_LOAD_LIBRARY_SEARCH_SYSTEM32)
         size = ct.c_size_t
         dword_ptr = ct.POINTER(wt.DWORD)
         size_ptr = ct.POINTER(size)
@@ -193,19 +220,9 @@ class WindowsHardware:
         data = ct.create_string_buffer(length.value)
         if not query(data, len(data), ct.byref(length), process, 0):
             raise ct.WinError(ct.get_last_error())
-        processors = []
-        offset = 0
-        while offset < length.value:
-            size, kind = struct.unpack_from("<II", data, offset)
-            if size < 8 or offset + size > length.value:
-                raise ValueError("Windows returned an incomplete CPU set record.")
-            if kind == 0:
-                group, logical, physical, _, _, efficiency, flags = struct.unpack_from("<H6B", data, offset + 12)
-                reserved_elsewhere = (flags & 2) and not (flags & 4)
-                eligible = group == 0 and bool(mask.value & (1 << logical)) and not reserved_elsewhere
-                processors.append(Processor(logical, physical, efficiency, eligible, bool(flags & 1)))
-            offset += size
-        return processors
+        if length.value > len(data):
+            raise ValueError("Windows returned an invalid CPU set buffer length.")
+        return _decode_cpu_sets(data.raw[:length.value], mask.value)
 
     def running_cpu(self):
         return self.kernel.GetCurrentProcessorNumber()

@@ -1,2 +1,4 @@
 # Optional for --show and --output. Terminal simulation uses the standard library.
 matplotlib>=3.6
+# Pillow 13 fixes advisories affecting the last release available for Python 3.10.
+Pillow>=13.0.0

@@ -13,7 +13,10 @@ def check():
     print(f"Python {platform.python_version()} at {sys.executable}")
     print(f"{platform.system()} {platform.machine()} | {available_cpu_count()} logical CPU(s) available for simulation")
     print("Terminal simulation ready.")
-    print("Matplotlib installed." if find_spec("matplotlib") else "For graphics, install requirements.txt.")
+    if sys.version_info < (3, 11):
+        print("For graphics, use Python 3.11 or newer or the portable dashboard.")
+    else:
+        print("Matplotlib installed." if find_spec("matplotlib") else "For graphics, install requirements.txt.")
     try:
         if sys.platform == "win32":
             from src.hardware.windows import WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair

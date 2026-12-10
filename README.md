@@ -23,7 +23,7 @@ You can also use the path to any compatible interpreter. The check displays its 
 
 ### Graphical dashboard from source
 
-Create a virtual environment on the laptop, then install the plotting dependency with that environment's Python.
+Use Python 3.11 or newer for graphics so the dashboard can use the security fixes in Pillow 13. On a laptop with Python 3.10, use the terminal simulator or download the portable dashboard.
 
 | | Create and install | Open the dashboard |
 |---|---|---|
