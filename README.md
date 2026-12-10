@@ -44,4 +44,16 @@ Run `thermoshift.py check` with your selected Python to inspect the hardware bef
 
 For live Windows measurements and matched comparisons against normal Windows scheduling, see the [hardware guide](docs/windows-hardware-milestone.md) and [benchmark results](docs/windows-scheduler-experiments.md).
 
+### Measure cooling and migration
+
+Use the same interpreter as above. A full live observation keeps collecting temperatures after a handoff. Choose a new output filename for each run.
+
+```text
+python thermoshift.py live --hot-c 70 --cycles 40 --full-window --csv live.csv
+python thermoshift.py stats live.csv
+python thermoshift.py stats trials.csv --samples samples.csv
+```
+
+The last command takes the two files from one Windows benchmark. It reports paired cooling and runtime changes, throughput, placements per minute, measured handoff latency, and sampled package energy when available. For a live trace, it reports how soon the source was first sampled below HOT and compares projected source and destination temperatures with a sample at the forecast horizon. A later move, a short trace, or a late sample can leave a forecast unscored. See the [laptop performance analysis](docs/laptop-performance.md) for measured results and limitations.
+
 [MIT License](LICENSE)

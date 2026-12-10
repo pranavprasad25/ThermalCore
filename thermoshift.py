@@ -4,7 +4,9 @@ import argparse
 import os
 import platform
 import sys
+from contextlib import nullcontext
 from importlib.util import find_spec
+from pathlib import Path
 
 
 def check():
@@ -43,10 +45,13 @@ def main(argv=None):
     if sys.version_info < (3, 10):
         sys.exit("ThermoShift needs Python 3.10 or newer. Select a newer interpreter and run this file again.")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("simulate", "check", "live"), nargs="?", default="simulate",
-                        help="Run the simulator, inspect this laptop, or schedule a live test worker.")
+    parser.add_argument("command", choices=("simulate", "check", "live", "stats"), nargs="?", default="simulate",
+                        help="Simulate, inspect this laptop, schedule a test worker, or analyze a recorded CSV.")
     argv = sys.argv[1:] if argv is None else argv
     command = parser.parse_args(argv[:1]).command
+    if command == "stats":
+        from src.analysis.performance_report import main as stats
+        return stats(argv[1:])
     if command == "simulate":
         from examples.scheduling_dashboard_demo import main as simulate
         return simulate(argv[1:])
@@ -57,18 +62,21 @@ def main(argv=None):
     live = argparse.ArgumentParser(prog="thermoshift.py live", description="Schedule one test worker on eligible physical cores.")
     live.add_argument("--cycles", type=int, default=12, help="Number of decision cycles (1-60).")
     live.add_argument("--hot-c", type=float, default=70, help="Measured HOT threshold in Celsius (default 70).")
+    live.add_argument("--csv", type=Path, help="Save decisions and forecast values to a new CSV.")
+    live.add_argument("--full-window", action="store_true", help="Observe every configured interval after moves (always enabled on Linux).")
     args = live.parse_args(argv[1:])
     if not 1 <= args.cycles <= 60 or not 0 < args.hot_c <= 70:
         live.error("Choose 1 to 60 cycles and a HOT threshold greater than 0 and at most 70 C.")
     try:
-        if sys.platform == "win32":
-            from examples.live_scheduler_demo import run
-            from src.hardware.windows import WindowsHardware
-            return run(WindowsHardware(), None, args.hot_c, args.cycles)
-        if sys.platform.startswith("linux"):
+        if sys.platform != "win32" and not sys.platform.startswith("linux"):
+            raise ValueError("This OS supports simulation only.")
+        with (args.csv.open("x", newline="", encoding="utf-8") if args.csv else nullcontext()) as output:
+            if sys.platform == "win32":
+                from examples.live_scheduler_demo import run
+                from src.hardware.windows import WindowsHardware
+                return run(WindowsHardware(), None, args.hot_c, args.cycles, output, full_window=args.full_window)
             from examples.linux_live_scheduler import run
-            return run(args.hot_c, args.cycles)
-        raise ValueError("This OS supports simulation only.")
+            return run(args.hot_c, args.cycles, output)
     except (AttributeError, OSError, RuntimeError, ValueError) as exc:
         print(f"Live run unavailable: {exc} Run thermoshift.py simulate to use the model.", file=sys.stderr)
         return 1

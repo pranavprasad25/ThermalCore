@@ -15,7 +15,7 @@ from src.hardware.windows import InvalidCounterInterval, WindowsHardware, core_t
 from src.scheduler import CoreTelemetry
 
 
-def run(hardware, cpus, hot_c, cycles, output=None):
+def run(hardware, cpus, hot_c, cycles, output=None, *, full_window=False):
     controller = LiveWorkerScheduler(hot_c, guarded_handoff=True)
     topology = hardware.processors()
     pair = select_pair(topology, cpus)
@@ -23,7 +23,7 @@ def run(hardware, cpus, hot_c, cycles, output=None):
     physical = core_temp_channels(topology)
     channels = [physical[p.physical] for p in pair]
     print("Phase 1: verify the sensor mapping with the directed placement test.", flush=True)
-    if verify_mapping(hardware, cpus, None):
+    if verify_mapping(hardware, cpus, None) and verify_mapping(hardware, cpus[::-1], None):
         return 2
 
     print(f"Phase 2: live Day 5 scheduling. Measured HOT threshold {hot_c:g} C. "
@@ -34,12 +34,14 @@ def run(hardware, cpus, hot_c, cycles, output=None):
     owner = cpus[0]
     writer = None
     first_move = None
+    decisions = 0
     peak_before_move = None
     previous = hardware.sample(len(physical))
     with hardware.pinned(owner), logical_cpu_loads(cpus) as read_loads:
         # Allow up to three fresh samples for feedback if Windows skips a rate interval.
-        for cycle in range(cycles + 3):
-            if (first_move is None and cycle >= cycles) or (first_move is not None and cycle > first_move + 3):
+        for cycle in range(cycles if full_window else cycles + 3):
+            if not full_window and ((first_move is None and cycle >= cycles)
+                                    or (first_move is not None and cycle > first_move + 3)):
                 break
             tick = time.monotonic()
             cpu_start = time.thread_time()
@@ -61,6 +63,7 @@ def run(hardware, cpus, hot_c, cycles, output=None):
             readings = {cpu: CoreTelemetry(temps[ch], logical_loads[cpu], None)
                         for cpu, ch in zip(cpus, channels)}
             plan, reason = controller.decide(elapsed - start, readings, owner, demand, hardware)
+            decisions += 1
             observed = hardware.running_cpu()
             moved = bool(plan.approved)
             row = dict(cycle=cycle, elapsed_s=round(elapsed - start, 3), thread_id=threading.get_native_id(),
@@ -100,7 +103,7 @@ def run(hardware, cpus, hot_c, cycles, output=None):
                       f"pair peak reduction {row['projected_pair_peak_reduction_C']:.2f} C | "
                       f"estimated source power reduction {row['estimated_source_power_reduction_W']:.2f} W", flush=True)
             owner = observed
-            if first_move is not None and cycle > first_move:
+            if not full_window and first_move is not None and cycle > first_move:
                 peak_after_move = max(r.temperature for r in readings.values())
                 print(f"Verified feedback: cycle {first_move} moved the worker. On the next decision "
                       f"the measured pair peak changed from {peak_before_move:.1f} to {peak_after_move:.1f} C "
@@ -111,6 +114,9 @@ def run(hardware, cpus, hot_c, cycles, output=None):
                 peak_before_move = max(r.temperature for r in readings.values())
             previous = hardware.sample(len(physical)) if moved else frame
             time.sleep(max(0, 1.1 - (time.monotonic() - tick)))
+    if full_window:
+        print(f"Finished {cycles} intervals with {decisions} valid decisions. Original worker affinity restored.")
+        return 0 if decisions else 2
     if first_move is not None:
         print("Placement confirmed. Windows utilization was unavailable for the follow-up decision.")
     else:
@@ -124,12 +130,13 @@ def main():
     parser.add_argument("--hot-c", type=float, default=70, help="Measured HOT threshold in Celsius (default 70).")
     parser.add_argument("--cycles", type=int, default=24, help="Maximum cycles to await the first move (1-60).")
     parser.add_argument("--csv", type=Path, help="Create a new CSV of scheduler decisions after calibration.")
+    parser.add_argument("--full-window", action="store_true", help="Continue observing after a move for forecast scoring.")
     args = parser.parse_args()
     if not 1 <= args.cycles <= 60:
         parser.error("Choose 1 to 60 cycles.")
     try:
         with (args.csv.open("x", encoding="utf-8", newline="") if args.csv else nullcontext()) as output:
-            return run(WindowsHardware(), args.cpus, args.hot_c, args.cycles, output)
+            return run(WindowsHardware(), args.cpus, args.hot_c, args.cycles, output, full_window=args.full_window)
     except (ValueError, OSError, RuntimeError) as error:
         print(f"Live scheduling stopped: {error}", file=sys.stderr)
         return 1

@@ -11,6 +11,7 @@ from statistics import mean, median
 
 from examples.hardware_migration_demo import run as verify_mapping
 from examples.windows_cpu_topology import verification_pairs
+from src.analysis.performance_report import paired_differences
 from src.hardware.cooler_core_hints import CoolerCoreHints
 from src.hardware.live_scheduler import LiveWorkerScheduler
 from src.hardware.windows import InvalidCounterInterval, WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair
@@ -129,19 +130,6 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
                 bytes_hashed=BURSTS * BLOCKS_PER_BURST * len(CHUNK), sha256=digest.hexdigest()), samples
 
 
-def paired_differences(results):
-    pairs = {}
-    for row in results:
-        pairs.setdefault(row["pair"], {})[row["mode"]] = row
-    differences = []
-    for modes in pairs.values():
-        win, shift = modes["Windows"], modes["ThermoShift"]
-        if (win["sha256"], win["bytes_hashed"]) != (shift["sha256"], shift["bytes_hashed"]):
-            raise ValueError("Work differed within a pair.")
-        differences.append((shift["peak_C"] - win["peak_C"], 100 * (shift["elapsed_s"] / win["elapsed_s"] - 1)))
-    return differences
-
-
 def run(args):
     hardware = WindowsHardware()
     topology = hardware.processors()
@@ -186,7 +174,9 @@ def run(args):
                 raise RuntimeError(f"Pair {index + 1} could not be started at matching temperatures.")
             for position, (mode, (metrics, samples)) in enumerate(zip(modes, (first, second)), 1):
                 key = dict(pair=index + 1, position=position, mode=mode)
-                row = dict(**key, **metrics)
+                row = dict(**key, **metrics, hot_c=args.hot_c, source_cpu=cpus[0], destination_cpu=cpus[1],
+                           source_channel=channels[0], destination_channel=channels[1],
+                           policy="hints" if args.cooler_core_hints else "guarded" if args.guarded_handoff else "direct")
                 if not results:
                     trials_writer = csv.DictWriter(summary, fieldnames=row)
                     samples_writer = csv.DictWriter(raw, fieldnames=[*key, *samples[0]])
