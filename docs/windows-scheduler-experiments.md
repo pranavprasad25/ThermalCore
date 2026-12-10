@@ -114,3 +114,48 @@ Both arms started on logical CPU 0 and used the guarded policy with a 70 °C tri
 The all-core mean peak was **2.17 °C lower**. It was cooler in four of six pairs. Paired peak differences ranged from 14 °C cooler to 11 °C hotter. The largest cooling difference occurred when neither policy moved the worker. Across the four pairs where all-core did move, its peak averaged 1.00 °C higher. Those observed subsets are descriptive. The experiment gives mixed evidence on whether expanding the candidate pool improves cooling.
 
 The median paired runtime change was **+0.40%**. All-core ran cooler and completed at least as fast in one of six pairs. Four of its six moves used destinations outside CPUs 0 and 2, including efficiency cores 14 and 15. The package energy estimate integrates sampled watts between the first and last checkpoints, covering about 99% of each arm's elapsed time. The six pairs describe this workload and laptop. [Trial summaries](../examples/traces/windows-i7-13620h-all-core/trials.csv) · [Raw temperatures and placement](../examples/traces/windows-i7-13620h-all-core/samples.csv)
+
+## Adaptive thermal placement
+
+The experimental Windows policy moves the worker immediately before an existing rest between bursts. An initial pilot completed one matched block with zero moves at a fixed 63 °C trigger on battery. The adaptive rule triggers at the lower of 7 °C below HOT and 3 °C above the starting chip peak. The worker's core must be within 4 °C of the current chip peak. The policy requires a confirmed same-class core with at most 30% logical utilization and at least 4 °C of headroom after accounting for its warming trend. It allows at least one second between moves and two seconds before returning to a core it left.
+
+```powershell
+python -B -m examples.windows_scheduler_benchmark --compare-optimized --cpus 0 2 --hot-c 70 --pairs 6 --output new-adaptive-placement-benchmark
+python -B thermoshift.py stats new-adaptive-placement-benchmark/trials.csv --samples new-adaptive-placement-benchmark/samples.csv
+```
+
+Each of the six blocks hashes the same 16 GiB under normal Windows placement, the current guarded all-core policy and the experimental policy. Both ThermoShift arms start their worker on CPU 0. Windows places its worker normally. The six possible arm orders are each used once. Every accepted start must match the chip peak and each calibrated channel of every earlier arm within 3 °C. All three arms use the same counters, checkpoint spacing, work chunks and inter-burst rest. The acceptance target is a lower mean whole-chip peak and a median paired runtime change at or below zero against both baselines.
+
+### Direct moves between bursts
+
+The laptop ran on battery with the Windows Balanced plan. All ten physical cores calibrated. All 18 accepted trials hashed the same 16 GiB and produced identical checksums.
+
+| Measure | Windows | Current all-core | Adaptive direct moves |
+|---|---:|---:|---:|
+| Mean whole-chip peak | 53.33 °C | 56.67 °C | 54.33 °C |
+| Mean time-weighted hottest core | 51.76 °C | 52.69 °C | 52.03 °C |
+| Mean runtime | 16.216 s | 16.099 s | 16.207 s |
+| Estimated CPU package energy | 104.69 J | 110.80 J | 109.07 J |
+| Policy-confirmed moves | — | 0 | 19 |
+
+The candidate was cooler than current all-core in all six blocks. Its mean peak was 2.33 °C lower and median paired runtime was 0.74% longer. Normal Windows had a 1.00 °C lower mean peak. The candidate tied twice and was hotter four times against Windows. Its median paired runtime was 0.23% shorter. The adaptive direct policy missed the combined target. Package energy is the integral of sampled package watts over roughly 99% of each trial. [Trials](../examples/traces/windows-i7-13620h-adaptive-placement/trials.csv) · [Samples](../examples/traces/windows-i7-13620h-adaptive-placement/samples.csv)
+
+### Adaptive Windows placement hints
+
+The second candidate keeps the worker's normal Windows affinity. It requests a cooler core only when the worker is within 2 °C of the chip peak and above the lower of 7 °C below HOT and 1 °C above the starting chip peak. The candidate core needs at least 2.5 °C of projected headroom and at most 25% logical utilization. A core marked parked at discovery needs another 1.5 °C of headroom. The initial hint pilot excluded parked cores and issued zero hints in its first block. An observed arrival records the worker on the preferred physical core while the hint was active. Windows may select that core on its own.
+
+```powershell
+python -B -m examples.windows_scheduler_benchmark --compare-guided --cpus 0 2 --hot-c 70 --pairs 6 --output new-adaptive-hints-benchmark
+python -B thermoshift.py stats new-adaptive-hints-benchmark/trials.csv --samples new-adaptive-hints-benchmark/samples.csv
+```
+
+The laptop stayed on battery with Windows Balanced. Windows and the hint arm started with normal affinity. Only the current all-core arm started pinned to CPU 0. The benchmark calibrated ten physical cores and accepted all six equal-work blocks. It retried one block after the last arm could not match the two earlier starting temperatures.
+
+| Measure | Windows | Current all-core | Adaptive hints |
+|---|---:|---:|---:|
+| Mean whole-chip peak | 52.17 °C | 53.50 °C | 52.67 °C |
+| Mean time-weighted hottest core | 50.52 °C | 50.97 °C | 50.37 °C |
+| Mean runtime | 16.226 s | 16.095 s | 16.234 s |
+| Estimated CPU package energy | 103.45 J | 105.55 J | 101.06 J |
+
+The candidate issued 18 hints. Six arrivals were observed, nine hints expired and three reached trial end unresolved. The mean hottest sampled temperature was 0.83 °C lower than current all-core and 0.50 °C higher than Windows. Median paired runtime increased 0.85% versus current all-core and 0.10% versus Windows. Neither candidate reached the combined cooling and runtime target in this workload on battery. [Trials](../examples/traces/windows-i7-13620h-adaptive-hints/trials.csv) · [Samples](../examples/traces/windows-i7-13620h-adaptive-hints/samples.csv) · [Rejected start](../examples/traces/windows-i7-13620h-adaptive-hints/rejected.txt)

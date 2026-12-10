@@ -38,6 +38,8 @@ Run `thermoshift.py check` with your selected Python to inspect the hardware bef
 
 Live scheduling considers all eligible physical cores with verified sensor mappings and usable telemetry. It uses one logical CPU per physical core and compares projected temperature, capacity after the move, and migration cost. On hybrid processors the candidate pool includes both performance and efficiency cores.
 
+On Windows, `live --thermal-placement` enables an experimental policy that moves the test worker between its existing bursts. It considers the temperature of the whole chip and uses verified destinations in the worker's current performance class. See the [three-policy benchmark](docs/windows-scheduler-experiments.md#adaptive-thermal-placement).
+
 | Platform | Live worker requirements |
 |---|---|
 | Windows | 64-bit Python or the Windows build, one processor group and socket, at least two eligible physical cores, Windows performance counters, and Core Temp 1.21+ running with absolute per-core readings. The run verifies each candidate's sensor mapping before scheduling. |

@@ -20,8 +20,8 @@ def comparison_modes(rows):
     return "Windows", "ThermoShift"
 
 
-def matched_pairs(rows):
-    baseline, candidate = comparison_modes(rows)
+def matched_pairs(rows, *, modes=None):
+    baseline, candidate = comparison_modes(rows) if modes is None else modes
     pairs = {}
     for row in rows:
         group = pairs.setdefault(row["pair"], {})
@@ -41,13 +41,14 @@ def matched_pairs(rows):
         yield win, shift
 
 
-def paired_differences(results):
+def paired_differences(results, *, modes=None):
     return [(number(s, "peak_C") - number(w, "peak_C"),
-             100 * (number(s, "elapsed_s") / number(w, "elapsed_s") - 1)) for w, s in matched_pairs(results)]
+             100 * (number(s, "elapsed_s") / number(w, "elapsed_s") - 1)) for w, s in matched_pairs(results, modes=modes)]
 
 
-def trial_report(rows):
-    differences = paired_differences(rows)
+def trial_report(rows, *, modes=None):
+    modes = comparison_modes(rows) if modes is None else modes
+    differences = paired_differences(rows, modes=modes)
     peaks, runtimes = zip(*differences)
     cooler = sum(t < 0 for t in peaks)
     tied = peaks.count(0)
@@ -58,7 +59,7 @@ def trial_report(rows):
           f"range [{min(runtimes):+.2f}, {max(runtimes):+.2f}]%")
     both = sum(t < 0 and r <= 0 for t, r in differences)
     print(f"Lower peak with equal or faster runtime: {both}/{len(peaks)} pairs")
-    for mode in comparison_modes(rows):
+    for mode in modes:
         arm = [row for row in rows if row["mode"] == mode]
         duration = sum(number(row, "elapsed_s") for row in arm)
         gib = sum(int(row["bytes_hashed"]) for row in arm) / 2**30
@@ -79,9 +80,10 @@ def sample_report(trials, samples):
     if groups.keys() != {(row["pair"], row["mode"]) for row in trials}:
         raise ValueError("Sample and trial pairs must match.")
     handoffs, decisions = [], []
-    energies = {mode: [] for mode in comparison_modes(trials)}
+    energies = {row["mode"]: [] for row in trials}
     exposure = {mode: 0.0 for mode in energies}
-    counts = {"MOVE": 0, "HOLD": 0, "SKIP": 0}
+    hottest_averages = {mode: [] for mode in energies}
+    counts = dict.fromkeys(("MOVE", "HOLD", "SKIP", "HINT", "OBSERVED", "EXPIRED"), 0)
     for trial in trials:
         mode = trial["mode"]
         arm = groups[trial["pair"], mode]
@@ -89,6 +91,11 @@ def sample_report(trials, samples):
         if times[0] < 0 or times[-1] > number(trial, "elapsed_s") + .0001 or any(
                 b <= a for a, b in zip(times, times[1:])):
             raise ValueError("Invalid sample timestamps for trial.")
+        channels = [key for key in arm[0] if key.startswith("channel_") and key.endswith("_C")]
+        if len(arm) >= 2 and channels:
+            hottest = [max(number(row, channel) for channel in channels) for row in arm]
+            integral = sum((b-a)*(p+q)/2 for a, b, p, q in zip(times, times[1:], hottest, hottest[1:]))
+            hottest_averages[mode].append(integral / (times[-1] - times[0]))
         if mode != "Windows":
             placements = sum(row["action"] in ("MOVE", "OBSERVED") for row in arm)
             if placements != int(trial["moves"]):
@@ -110,11 +117,15 @@ def sample_report(trials, samples):
             energies[mode].append(joules)
             exposure[mode] += times[-1] - times[0]
     print(f"Recorded checkpoints: {counts['MOVE']} MOVE, {counts['HOLD']} HOLD, {counts['SKIP']} SKIP")
+    if counts["HINT"]:
+        print(f"Windows hints: {counts['HINT']} issued, {counts['OBSERVED']} observed, {counts['EXPIRED']} expired")
     for label, values in (("Handoff", handoffs), ("Decision to placement", decisions)):
         if values:
             print(f"{label}: median {median(values):.1f} us, range [{min(values):.1f}, {max(values):.1f}] us, n={len(values)}")
     for mode, energy in energies.items():
         arm = [row for row in trials if row["mode"] == mode]
+        if len(hottest_averages[mode]) == len(arm):
+            print(f"{mode}: mean time-weighted hottest core {mean(hottest_averages[mode]):.2f} C")
         if len(energy) == len(arm):
             duration = sum(number(row, "elapsed_s") for row in arm)
             print(f"{mode} package energy, first to last sample: mean {mean(energy):.2f} J/trial "
@@ -192,7 +203,15 @@ def main(argv=None):
         if not rows:
             raise ValueError("CSV contains no observations.")
         if "peak_C" in rows[0] and "pair" in rows[0]:
-            trial_report(rows)
+            if any(row["mode"] == "Optimized" for row in rows):
+                if {row["mode"] for row in rows} != {"Windows", "All-core", "Optimized"}:
+                    raise ValueError("Expected Windows, All-core and Optimized arms.")
+                for baseline in ("Windows", "All-core"):
+                    modes = (baseline, "Optimized")
+                    print(f"Optimized vs {baseline}")
+                    trial_report([row for row in rows if row["mode"] in modes], modes=modes)
+            else:
+                trial_report(rows)
             if args.samples:
                 with args.samples.open(encoding="utf-8-sig", newline="") as stream:
                     sample_report(rows, csv.DictReader(stream))

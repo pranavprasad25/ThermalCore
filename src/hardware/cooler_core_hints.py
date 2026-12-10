@@ -2,13 +2,15 @@
 
 
 class CoolerCoreHints:
-    def __init__(self, processors, channels, hot_c, set_preferred):
+    def __init__(self, processors, channels, hot_c, set_preferred, *, peak_margin=None, parked_penalty=None):
         self.processors = {p.logical: p for p in processors}
         self.channels = channels
         self.hot_c = hot_c
         self.set_preferred = set_preferred
         self.destination = None
         self.next_hint = 0.0
+        self.peak_margin = peak_margin
+        self.parked_penalty = parked_penalty
 
     def observe(self, now, cpu):
         if self.destination is None:
@@ -33,20 +35,24 @@ class CoolerCoreHints:
         current = temps[self.channels[source.physical]]
         if current < self.hot_c:
             return "", ""
+        if self.peak_margin is not None and max(temps) - current > self.peak_margin:
+            return "HOLD", "Worker is away from the chip thermal peak"
         candidates = []
         for candidate in self.processors.values():
-            if (not candidate.eligible or candidate.parked or candidate.physical == source.physical
+            if (not candidate.eligible or (candidate.parked and self.parked_penalty is None)
+                    or candidate.physical == source.physical
                     or candidate.efficiency != source.efficiency or loads.get(candidate.logical, 1.) > .25):
                 continue
             channel = self.channels[candidate.physical]
             # Allow a small thermal observation error while avoiding cores already warming sharply.
             warming = max(0., temps[channel] - prior_temps[channel]) / interval
             projected = temps[channel] + .5 * warming
-            if current - projected >= 2.5:
-                candidates.append((projected, loads[candidate.logical], candidate.logical))
+            score = projected + (self.parked_penalty if candidate.parked else 0)
+            if current - score >= 2.5:
+                candidates.append((score, loads[candidate.logical], candidate.logical, projected))
         if not candidates:
             return "HOLD", "No distinct same-class core with temperature and utilization headroom"
-        projected, _, destination = min(candidates)
+        _, _, destination, projected = min(candidates)
         self.set_preferred(destination)
         self.destination = self.processors[destination]
         self.next_hint = now + 2.2
