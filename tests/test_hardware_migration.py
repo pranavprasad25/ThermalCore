@@ -6,10 +6,21 @@ from unittest.mock import Mock, patch
 
 from examples.hardware_migration_demo import check_sensor_mapping
 from examples.windows_cpu_topology import report, verification_pairs
-from src.hardware.windows import CoreTempData, CoreTempExtendedData, Processor, WindowsHardware, core_temp_channels, select_pair
+from src.hardware.windows import (
+    CoreTempData, CoreTempExtendedData, Processor, WindowsHardware,
+    _decode_cpu_sets, core_temp_channels, select_pair,
+)
 
 
 class TestHardwareMigration(unittest.TestCase):
+    def test_cpu_set_fields_stay_within_their_record(self):
+        known = struct.pack("<IIIH6B", 20, 0, 42, 0, 3, 1, 0, 0, 2, 1)
+        unknown = struct.pack("<II", 8, 99)
+        self.assertEqual(_decode_cpu_sets(unknown + known, 1 << 3), [Processor(3, 1, 2, True, True)])
+        for data in (known[:-1], known + b"\0", struct.pack("<II", 0, 99), struct.pack("<II", 8, 0) + known):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                _decode_cpu_sets(data, 1 << 3)
+
     def test_extended_packet_reports_clocks_and_optional_power(self):
         packet = bytearray(4740)
         struct.pack_into("<IIff", packet, 1536, 2, 1, 49, 52)
