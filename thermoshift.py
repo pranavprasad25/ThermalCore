@@ -68,9 +68,12 @@ def main(argv=None):
     live.add_argument("--hot-c", type=float, default=70, help="Measured HOT threshold in Celsius (default 70).")
     live.add_argument("--csv", type=Path, help="Save decisions and forecast values to a new CSV.")
     live.add_argument("--full-window", action="store_true", help="Observe every configured interval after moves (always enabled on Linux).")
+    live.add_argument("--thermal-placement", action="store_true", help="Use experimental Windows thermal placement between bursts.")
     args = live.parse_args(argv[1:])
     if not 1 <= args.cycles <= 60 or not 0 < args.hot_c <= 70:
         live.error("Choose 1 to 60 cycles and a HOT threshold greater than 0 and at most 70 C.")
+    if args.thermal_placement and sys.platform != "win32":
+        live.error("Experimental thermal placement requires Windows.")
     try:
         if sys.platform != "win32" and not sys.platform.startswith("linux"):
             raise ValueError("This OS supports simulation only.")
@@ -78,7 +81,8 @@ def main(argv=None):
             if sys.platform == "win32":
                 from examples.live_scheduler_demo import run
                 from src.hardware.windows import WindowsHardware
-                return run(WindowsHardware(), None, args.hot_c, args.cycles, output, full_window=args.full_window)
+                return run(WindowsHardware(), None, args.hot_c, args.cycles, output, full_window=args.full_window,
+                           thermal_placement=args.thermal_placement)
             from examples.linux_live_scheduler import run
             return run(args.hot_c, args.cycles, output)
     except (AttributeError, OSError, RuntimeError, ValueError) as exc:

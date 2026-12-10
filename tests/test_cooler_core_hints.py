@@ -33,6 +33,23 @@ class TestCoolerCoreHints(unittest.TestCase):
         self.assertEqual(self.hints.decide(1, 0, temperatures, (56., 50., 45.), 1, {4: .1})[0], "HOLD")
         self.set_preferred.assert_not_called()
 
+    def test_optional_chip_peak_guard_holds_when_another_core_is_hotter(self):
+        self.hints.peak_margin = 2
+        temperatures = (56., 49., 60.)
+        self.assertEqual(self.hints.decide(1, 0, temperatures, temperatures, 1, {4: .05})[0], "HOLD")
+        self.set_preferred.assert_not_called()
+
+    def test_parked_destination_requires_extra_headroom_when_allowed(self):
+        hints = CoolerCoreHints(
+            [Processor(0, 0, 1, True, False), Processor(4, 4, 1, True, True)],
+            {0: 0, 4: 1}, 51, self.set_preferred, parked_penalty=1.5,
+        )
+        self.assertEqual(hints.decide(1, 0, (56., 53.), (56., 53.), 1, {4: .05})[0], "HOLD")
+        action, reason = hints.decide(2, 0, (57., 53.), (57., 53.), 1, {4: .05})
+        self.assertEqual(action, "HINT")
+        self.assertIn("projected 53.00", reason)
+        self.set_preferred.assert_called_once_with(4)
+
     def test_expired_hint_is_cleared_without_counting_placement(self):
         temperatures = (57., 52., 47.)
         self.assertEqual(self.hints.decide(1, 0, temperatures, temperatures, 1, {4: .1})[0], "HINT")

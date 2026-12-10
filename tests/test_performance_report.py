@@ -1,13 +1,32 @@
 from contextlib import redirect_stdout
 import csv
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from src.analysis.performance_report import live_report, sample_report, trial_report
+from src.analysis.performance_report import live_report, main, sample_report, trial_report
 
 
 class TestPerformanceReport(unittest.TestCase):
+    def test_optimized_benchmark_reports_both_paired_comparisons(self):
+        rows = self.trials()
+        for row in rows:
+            if row["mode"] == "ThermoShift":
+                row["mode"] = "All-core"
+        rows.extend(dict(row, mode="Optimized", peak_C=59, elapsed_s=7) for row in rows[:2] if row["mode"] == "Windows")
+        rows.append(dict(rows[2], mode="Optimized", peak_C=58, elapsed_s=10))
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "trials.csv"
+            with path.open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=rows[0])
+                writer.writeheader()
+                writer.writerows(rows)
+            output = self.summary(main, [str(path)])
+        self.assertIn("Optimized vs Windows", output)
+        self.assertIn("Optimized vs All-core", output)
+        self.assertEqual(output.count("2 equal-work pairs"), 2)
     def test_linux_live_csv_can_be_analyzed_with_the_portable_command(self):
         from examples import linux_live_scheduler as linux
         from contextlib import nullcontext
