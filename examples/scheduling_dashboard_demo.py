@@ -1,6 +1,7 @@
 """Launch or export the Day 5 dashboard from a real multicore simulation."""
 
 import argparse
+import sys
 from pathlib import Path
 
 
@@ -32,6 +33,8 @@ def main(argv=None) -> None:
     parser.add_argument("--show", action="store_true", help="Open the interactive dashboard.")
     parser.add_argument("--performance", action="store_true", help="Start with the utilization timeline.")
     args = parser.parse_args(argv)
+    if (args.show or args.output is not None) and sys.version_info < (3, 11):
+        parser.error("Graphics require Python 3.11 or newer for Pillow 13. Use --trace or the portable dashboard.")
     steps = args.steps if args.steps is not None else (3 if args.scenario == "heating" else 12)
     if steps < 1 or (args.cycle is not None and not 0 <= args.cycle < steps):
         parser.error("Select a valid cycle within a positive step count.")

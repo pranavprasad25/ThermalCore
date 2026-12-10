@@ -1,4 +1,6 @@
 import os
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 import subprocess
 import sys
@@ -39,6 +41,16 @@ class TestLaptopPortability(unittest.TestCase):
         self.assertIn("2 modeled core(s)", run.stdout)
         self.assertIn("Core 1 |", run.stdout)
         self.assertNotIn("Core 2 |", run.stdout)
+
+    def test_python_310_dashboard_points_to_supported_graphics(self):
+        from examples.scheduling_dashboard_demo import main
+
+        for option in (["--show"], ["--output", "dashboard.png"]):
+            with self.subTest(option=option), patch.object(sys, "version_info", (3, 10)), redirect_stderr(StringIO()) as error:
+                with self.assertRaises(SystemExit) as rejected:
+                    main(option)
+                self.assertEqual(rejected.exception.code, 2)
+                self.assertIn("Python 3.11 or newer", error.getvalue())
 
     def test_linux_joins_sparse_core_ids_to_sensors_and_skips_siblings(self):
         with TemporaryDirectory() as directory:
