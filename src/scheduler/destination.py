@@ -33,7 +33,7 @@ class CoreOperatingModel:
         return self.advance(temperature, power, duration)
 
     def advance(self, temperature: float, power: PowerResult, duration: float) -> float:
-        return self.thermal.simulate(power, duration, duration, initial_temperature=temperature).final_temperature
+        return self.thermal.project_temperature(temperature, power, duration)
 
 
 class CapacityReservations:
@@ -69,6 +69,7 @@ class DestinationConfig:
     temperature_reference: float = 30.0
     power_reference: float = 25.0
     suitability_weights: tuple[float, ...] = (.2, .25, .25, .2, .1)
+    min_source_gap: float = 0.0
 
     def __post_init__(self) -> None:
         if not finite_number(self.max_utilization) or not 0 < self.max_utilization <= 1:
@@ -78,6 +79,8 @@ class DestinationConfig:
                 raise ValueError("Projection horizon and score references must be positive and finite.")
         if self.thermal_limit is not None and not finite_number(self.thermal_limit):
             raise ValueError("Destination thermal limit must be finite.")
+        if not finite_number(self.min_source_gap) or self.min_source_gap < 0:
+            raise ValueError("Required temperature gap must be finite and non-negative.")
         object.__setattr__(self, "suitability_weights", normalize_weights(self.suitability_weights, 5))
 
 
@@ -171,6 +174,10 @@ class DestinationSelector:
                 rejected.append(DestinationRejection(item.core_id, "Core is hot, unavailable, or missing thermal data"))
                 continue
             candidate, reason = self._evaluate(item.core, demand, ledger)
+            if (candidate is not None and self.config.min_source_gap > 0
+                    and candidate.projected_temperature > temperature - self.config.min_source_gap):
+                reason = "Projected destination leaves too little margin below the measured source"
+                candidate = None
             if candidate is not None:
                 candidates.append(candidate)
             else:

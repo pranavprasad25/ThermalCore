@@ -77,3 +77,17 @@ Six matched 16 GiB pairs ran on battery with the Balanced plan. The system peak 
 The ThermoShift arm issued 22 hints and recorded 8 arrivals on the preferred physical core across all six trials. Twelve hints expired and two remained unresolved when their trials finished. These observations show the worker ran on the hinted core within the observation window. Windows could have chosen the same placement independently.
 
 Three pairs were both cooler and faster. One tied on temperature, one ran hotter, and two were slower. The peak differences, ThermoShift minus Windows, were −1, 0, −11, −1, +7, and −2 °C. The 11 °C pair drove the average. The five other pairs averaged +0.60 °C. The benchmark retains all six and the policy remains opt-in. The power figures are sampled peaks, with no energy-per-work or boost-causality conclusion. [Paired trials](../examples/traces/windows-i7-13620h-broad-hints/trials.csv) · [Raw telemetry and placement](../examples/traces/windows-i7-13620h-broad-hints/samples.csv) · [Rejected attempt](../examples/traces/windows-i7-13620h-broad-hints/rejected.txt)
+
+## Direct handoff latency and temperature
+
+These i7-13620H experiments used the same 16 GiB hash, CPUs 4 and 2, a 55 °C benchmark threshold, matched starts, and alternating run order. Each stage ran two Windows/ThermoShift pairs. The benchmark starts the direct-policy worker on CPU 4 even if it later makes zero moves. Windows can place its worker freely throughout. The measured runtime includes this placement difference, scheduler overhead, and background variation.
+
+| Two-pair run | Mean peak change vs Windows | Median paired runtime change | Automatic moves |
+|---|---:|---:|---:|
+| [Original direct policy](../examples/traces/windows-i7-13620h-handoff/before-trials.csv) | +3.50 °C | −2.73% | 1 |
+| [Earlier decision, 3 °C destination margin](../examples/traces/windows-i7-13620h-handoff/initial-guard-trials.csv) | +5.00 °C | −13.34% | 1 |
+| [Added 8 °C source-to-projected-destination margin](../examples/traces/windows-i7-13620h-handoff/guarded-trials.csv) | −9.00 °C | +12.43% | 0 |
+
+The initial guard's benchmark move took 133.7 µs from the affinity request to confirmed placement. At the next changed frame, the source had cooled from 63.5 to 55.5 °C and the destination had warmed from 50.5 to 53.5 °C. In a separate 57 °C live demo, the destination rose 8 °C and the pair peak rose 1 °C. That observation motivated testing an 8 °C projected gap. [Benchmark samples](../examples/traces/windows-i7-13620h-handoff/initial-guard-samples.csv) · [Initial live demo](../examples/traces/windows-i7-13620h-handoff/initial-guard-live.csv)
+
+In the guarded live demo, cycle 3 moved the same thread from CPU 4 to CPU 2. The decision took 984.2 µs including the 146.4 µs handoff. At cycle 4, 1.10 seconds later, CPU 4 had fallen from 62.5 to 54.5 °C and CPU 2 had risen from 51.5 to 62.5 °C. The pair peak held at 62.5 °C. These samples resolve heating during subsequent work. Temperature during the handoff is below the sensor's time resolution. [Guarded live trace](../examples/traces/windows-i7-13620h-handoff/guarded-live.csv)

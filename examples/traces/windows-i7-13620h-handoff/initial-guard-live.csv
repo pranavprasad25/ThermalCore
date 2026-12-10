@@ -1,0 +1,11 @@
+cycle,elapsed_s,thread_id,hot_c,owner_before,observed_after,worker_demand_pct,cpu4_C,cpu4_logical_load_pct,cpu4_physical_load_pct,cpu4_state,cpu2_C,cpu2_logical_load_pct,cpu2_physical_load_pct,cpu2_state,plan,action,reason,handoff_us,decision_to_placement_us,projection_horizon_s,projected_source_C,projected_destination_C,projected_pair_peak_reduction_C,estimated_source_power_reduction_W
+0,1.065,7420,57.0,4,4,71.0,55.5,100.0,38,WARNING,48.5,0.5,11,SAFE,NORMAL,HOLD,Worker below the measured HOT threshold,,,,,,,
+1,2.166,7420,57.0,4,4,56.8,54.5,83.0,46,WARNING,49.5,0.0,0,HOT,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold,,,,,,,
+2,3.27,7420,57.0,4,4,46.9,55.5,82.9,57,HOT,48.5,3.4,1,SAFE,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold,,,,,,,
+3,4.366,7420,57.0,4,4,59.7,54.5,91.5,70,WARNING,50.5,4.8,9,HOT,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold,,,,,,,
+4,5.467,7420,57.0,4,4,68.2,52.5,84.4,58,WARNING,51.5,20.5,2,HOT,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold,,,,,,,
+5,6.567,7420,57.0,4,4,68.2,56.5,80.1,54,HOT,49.5,0.7,1,SAFE,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold,,,,,,,
+6,7.668,7420,57.0,4,4,65.3,55.5,77.3,52,HOT,50.5,0.5,0,WARNING,NO_APPROVED_MIGRATION,HOLD,Worker below the measured HOT threshold,,,,,,,
+7,8.768,7420,57.0,4,4,61.1,54.5,81.6,50,WARNING,50.5,0.0,1,SAFE,NORMAL,HOLD,Worker below the measured HOT threshold,,,,,,,
+8,9.871,7420,57.0,4,2,58.2,57.5,87.2,50,HOT,50.5,10.6,5,SAFE,INTERVENTION_REQUIRED,MOVE,Thermal improvement meets the configured benefit and capacity limits,250.3,2284.2,10.0,65.78,51.6,1.7,4.16
+9,10.972,7420,57.0,2,2,71.0,51.5,23.2,41,SAFE,58.5,70.1,21,HOT,NO_APPROVED_MIGRATION,HOLD,Migration cooldown is active,,,,,,,

@@ -2,21 +2,31 @@
 
 import time
 
-from src.scheduler import SchedulableWorkload, ThermalAwareScheduler, ThermalStateAnalyzer
+from src.scheduler import (DestinationConfig, DestinationSelector, MigrationBenefitCalculator,
+                           SchedulableWorkload, ThermalAwareScheduler, ThermalStateAnalyzer)
 from src.thermal import ThermalConfig
 
 
 class LiveWorkerScheduler:
-    def __init__(self, hot_c):
+    def __init__(self, hot_c, *, guarded_handoff=False):
         config = ThermalConfig()
         if not 0 < hot_c <= config.warning_temperature:
             raise ValueError("Choose a positive demo threshold at or below the default HOT threshold (70 C).")
         config.warning_temperature = hot_c
         config.warm_temperature = min(config.warm_temperature, hot_c - 5)
-        self.scheduler = ThermalAwareScheduler(ThermalStateAnalyzer(config))
+        # Leave room for heating between sensor updates, including after the thread arrives.
+        limits = DestinationConfig(thermal_limit=hot_c - 3.0, min_source_gap=8.0) if guarded_handoff else DestinationConfig()
+        selector = DestinationSelector(config, limits)
+        self.scheduler = ThermalAwareScheduler(ThermalStateAnalyzer(config),
+                                              calculator=MigrationBenefitCalculator(selector))
         self.hot_c = hot_c
+        self.last_handoff_us = None
+        self.last_decision_to_placement_us = None
 
     def decide(self, now, readings, owner, demand, hardware):
+        self.last_handoff_us = None
+        self.last_decision_to_placement_us = None
+        started = time.perf_counter_ns()
         if hardware.running_cpu() != owner:
             raise RuntimeError("Worker placement changed before scheduling.")
         snapshot = self.scheduler.analyzer.analyze(now, readings)
@@ -30,9 +40,13 @@ class LiveWorkerScheduler:
             destination = assessment.destination_core
             if not hot or assessment.source_core != owner or destination not in readings or destination == owner:
                 raise RuntimeError("Invalid live migration proposal.")
+            requested = time.perf_counter_ns()
             hardware.move_to(destination)
             if hardware.running_cpu() != destination:
                 raise RuntimeError("Windows did not confirm the planned placement.")
+            confirmed = time.perf_counter_ns()
+            self.last_handoff_us = (confirmed - requested) / 1000
+            self.last_decision_to_placement_us = (confirmed - started) / 1000
             self.scheduler.record_completion(job.workload_id, now)
             reason = assessment.reasons[0]
         elif not hot:

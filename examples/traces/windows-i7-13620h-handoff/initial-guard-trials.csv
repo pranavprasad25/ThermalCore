@@ -1,0 +1,5 @@
+pair,position,mode,start_peak_C,start_channel_0_C,start_channel_1_C,start_channel_2_C,start_channel_3_C,start_channel_4_C,start_channel_5_C,start_channel_6_C,start_channel_7_C,start_channel_8_C,start_channel_9_C,peak_C,elapsed_s,moves,bytes_hashed,sha256
+1,1,Windows,51.5,47.5,48.5,48.5,50.5,48.5,45.5,51.5,51.5,51.5,51.5,60.5,28.61259,0,17179869184,07d217ebccc55480b7afa191674ec5da87f2d14efbc04dbc7e40efe345f16776
+1,2,ThermoShift,53.5,49.5,49.5,51.5,49.5,48.5,47.5,53.5,53.5,53.5,53.5,67.5,21.8127,0,17179869184,07d217ebccc55480b7afa191674ec5da87f2d14efbc04dbc7e40efe345f16776
+2,1,ThermoShift,54.5,51.5,50.5,50.5,50.5,51.5,49.5,54.5,54.5,54.5,54.5,63.5,15.82929,1,17179869184,07d217ebccc55480b7afa191674ec5da87f2d14efbc04dbc7e40efe345f16776
+2,2,Windows,55.5,50.5,50.5,52.5,55.5,50.5,46.5,53.5,53.5,53.5,53.5,60.5,16.30291,0,17179869184,07d217ebccc55480b7afa191674ec5da87f2d14efbc04dbc7e40efe345f16776

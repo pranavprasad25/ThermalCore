@@ -174,6 +174,12 @@ class ThermalModel:
         )
         return self._current_temperature
 
+    def project_temperature(self, temperature: float, power: Any, duration: float) -> float:
+        """Project one constant-power interval without changing state or allocating a trace."""
+        self._validate_temperature(temperature, "initial_temperature")
+        self._validate_duration(duration)
+        return self._integrate_step(temperature, self._extract_power_value(power), duration)
+
     def reset(self, initial_temperature: Optional[float] = None) -> None:
         """Reset internal temperature state.
 

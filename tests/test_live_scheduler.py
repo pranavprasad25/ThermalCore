@@ -28,6 +28,7 @@ class TestLiveWorkerScheduler(unittest.TestCase):
             plan, reason = controller.decide(cycle, readings, worker.cpu, .45, worker)
             self.assertEqual(bool(plan.approved), cycle == 1)
             self.assertEqual(worker.cpu, 2 if cycle == 0 else 4)
+            self.assertEqual(controller.last_handoff_us is not None, cycle == 1)
             if cycle == 1:
                 assessment = plan.approved[0].assessment
                 self.assertEqual(assessment.source_before, 60)
@@ -47,6 +48,24 @@ class TestLiveWorkerScheduler(unittest.TestCase):
         }, 2, .45, worker)
         self.assertFalse(plan.approved)
         self.assertEqual(worker.moves, [])
+
+    def test_near_threshold_destination_is_held_even_with_idle_capacity(self):
+        controller = LiveWorkerScheduler(55, guarded_handoff=True)
+        worker = Worker()
+        plan, _ = controller.decide(0, {2: CoreTelemetry(68, .8, None),
+                                        4: CoreTelemetry(52, .05, None)}, 2, .45, worker)
+        self.assertFalse(plan.approved)
+        self.assertEqual(worker.moves, [])
+        self.assertIsNone(controller.last_handoff_us)
+
+    def test_observed_hotspot_transfer_is_blocked_by_source_margin(self):
+        controller = LiveWorkerScheduler(57, guarded_handoff=True)
+        worker = Worker()
+        plan, _ = controller.decide(0, {2: CoreTelemetry(57.5, .8, None),
+                                        4: CoreTelemetry(50.5, .05, None)}, 2, .45, worker)
+        self.assertFalse(plan.approved)
+        self.assertEqual(worker.moves, [])
+        self.assertIn("margin", plan.evaluations[0].selection.rejected[0].reason)
 
     def test_unconfirmed_move_does_not_record_completion(self):
         worker = Worker()

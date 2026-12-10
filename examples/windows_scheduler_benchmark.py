@@ -46,10 +46,11 @@ def settle(hardware, count, target, channels=()):
         time.sleep(1)
 
 
-def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology=None):
+def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology=None, guarded_handoff=False):
     active = mode == "ThermoShift"
     use_hints = active and hint_topology is not None
-    controller = LiveWorkerScheduler(hot_c) if active and not use_hints else None
+    decision_interval = .25 if guarded_handoff else 1.05
+    controller = LiveWorkerScheduler(hot_c, guarded_handoff=guarded_handoff) if active and not use_hints else None
     digest = hashlib.sha256()
     samples = []
     moves = 0
@@ -87,10 +88,12 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
                     temps, _ = frame
                     before = hardware.running_cpu()
                     action, reason = "", ""
+                    handoff_us = None
+                    decision_to_placement_us = None
                     if hints:
                         action, reason = hints.observe(now, before)
                         moves += action == "OBSERVED"
-                    if now - last_tick >= 1.05 and frame != last_decision_frame:
+                    if now - last_tick >= decision_interval and frame != last_decision_frame:
                         cpu_now = time.thread_time()
                         demand = min(1., (cpu_now - cpu_start) / (now - last_tick))
                         try:
@@ -101,6 +104,8 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
                         if controller and loads is not None:
                             readings = {c: CoreTelemetry(temps[ch], loads[c], None) for c, ch in zip(cpus, channels)}
                             plan, reason = controller.decide(now - start, readings, owner, demand, hardware)
+                            handoff_us = controller.last_handoff_us
+                            decision_to_placement_us = controller.last_decision_to_placement_us
                             action = "MOVE" if plan.approved else "HOLD"
                             moves += bool(plan.approved)
                             owner = hardware.running_cpu()
@@ -110,6 +115,7 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
                         last_tick, cpu_start, last_decision_frame = now, cpu_now, frame
                     samples.append(dict(elapsed_s=round(now - start, 4), sensor_frame=frame_id, cpu_before=before,
                                         cpu_after=hardware.running_cpu(), action=action, reason=reason,
+                                        handoff_us=handoff_us, decision_to_placement_us=decision_to_placement_us,
                                         package_watts=telemetry.package_watts,
                                         **{f"channel_{i}_C": t for i, t in enumerate(temps)},
                                         **{f"channel_{i}_clock_MHz": (round(mhz, 1) if mhz is not None else None)
@@ -165,11 +171,11 @@ def run(args):
             modes = ("Windows", "ThermoShift") if index % 2 == 0 else ("ThermoShift", "Windows")
             for attempt in range(1, 4):
                 first = trial(hardware, cpus, channels, len(mapping), modes[0], args.hot_c, None,
-                              hint_topology=hint_topology)
+                              hint_topology=hint_topology, guarded_handoff=args.guarded_handoff)
                 target = tuple(first[0][f"start_channel_{i}_C"] for i in range(len(mapping)))
                 try:
                     second = trial(hardware, cpus, channels, len(mapping), modes[1], args.hot_c, target,
-                                   hint_topology=hint_topology)
+                                   hint_topology=hint_topology, guarded_handoff=args.guarded_handoff)
                 except StartTemperatureMismatch as error:
                     line = f"Pair {index + 1}, attempt {attempt}, {modes[0]} completed, {modes[1]} never started. {error}"
                     print(line, flush=True)
@@ -201,10 +207,13 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="New directory for the measured trial and sample CSVs.")
-    parser.add_argument("--cpus", type=int, nargs=2, default=(4, 2))
+    parser.add_argument("--cpus", type=int, nargs=2, metavar=("SOURCE", "DESTINATION"),
+                        help="Override automatic selection of two eligible same-class physical cores.")
     parser.add_argument("--hot-c", type=float, default=57)
     parser.add_argument("--pairs", type=int, default=6)
-    parser.add_argument("--cooler-core-hints", action="store_true", help="Test same-class Windows hints across verified cores.")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--cooler-core-hints", action="store_true", help="Test same-class Windows hints across verified cores.")
+    policy.add_argument("--guarded-handoff", action="store_true", help="Test earlier direct moves with extra destination headroom.")
     args = parser.parse_args()
     if args.pairs < 2 or args.pairs % 2:
         parser.error("Choose a positive even number of pairs for balanced run order.")

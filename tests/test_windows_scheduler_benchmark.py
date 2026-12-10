@@ -39,6 +39,29 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
         self.assertEqual(samples[-1]["channel_2_clock_MHz"], 3192.2)
         self.assertEqual(samples[-1]["sensor_frame"], 1)
 
+    def test_direct_policy_uses_early_changed_frame_once_and_times_only_moves(self):
+        hardware = Mock()
+        hardware.pinned.return_value = nullcontext()
+        hardware.running_cpu.return_value = 4
+
+        def move_to(cpu):
+            hardware.running_cpu.return_value = cpu
+
+        hardware.move_to.side_effect = move_to
+        hot = CoreTempTelemetry((65., 46.), (80, 5), (2000., 1600.), 10.)
+        cool = CoreTempTelemetry((50., 48.), (5, 80), (1600., 2000.), 9.)
+        hardware.sample_telemetry.side_effect = [hot, hot, cool, cool]
+        with patch.object(bench, "BURSTS", 1), patch.object(bench, "BLOCKS_PER_BURST", 4), \
+                patch.object(bench.time, "perf_counter", side_effect=[0, .35, .45, .85, .95, 1]), \
+                patch.object(bench.time, "thread_time", side_effect=[0, .14, .34]), \
+                patch.object(bench, "logical_cpu_loads", return_value=nullcontext(lambda: {4: .8, 2: .05})), \
+                patch.object(bench, "settle", return_value=((49., 46.), (5, 5))):
+            metrics, samples = bench.trial(hardware, (4, 2), (0, 1), 2, "ThermoShift", 55, None, guarded_handoff=True)
+        self.assertEqual([s["action"] for s in samples], ["MOVE", "", "HOLD", ""])
+        self.assertEqual(metrics["moves"], 1)
+        self.assertGreaterEqual(samples[0]["decision_to_placement_us"], samples[0]["handoff_us"])
+        self.assertTrue(all(s["handoff_us"] is None for s in samples[1:]))
+
     def test_differences_compare_equal_work_in_both_orders_and_include_holds(self):
         rows = [dict(pair=pair, mode=mode, bytes_hashed=100, sha256="abc", moves=0,
                      peak_C=65 if mode == "Windows" else 64, elapsed_s=10 if mode == "Windows" else 11)

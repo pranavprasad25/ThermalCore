@@ -88,6 +88,14 @@ class TestThermalModel(unittest.TestCase):
     # 3. Transient Heating Dynamics
     # --------------------------------------------------------------------------
 
+    def test_projection_matches_full_trace_and_preserves_state(self) -> None:
+        model = ThermalModel(thermal_resistance=2.1, thermal_capacitance=1.5)
+        original = model.current_temperature
+        for initial, watts, seconds in ((81, 0, .05), (33, 18, 10), (55, 12, 1)):
+            trace = model.simulate(watts, seconds, seconds, initial_temperature=initial)
+            self.assertEqual(model.project_temperature(initial, watts, seconds), trace.final_temperature)
+        self.assertEqual(model.current_temperature, original)
+
     def test_transient_constant_power_convergence(self) -> None:
         """Test that transient simulation under constant power converges to T_steady."""
         power = 30.0  # W -> T_steady = 25.0 + 30.0 * 1.2 = 61.0 °C

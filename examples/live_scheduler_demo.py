@@ -11,12 +11,12 @@ from pathlib import Path
 
 from examples.hardware_migration_demo import run as verify_mapping
 from src.hardware.live_scheduler import LiveWorkerScheduler, next_frame
-from src.hardware.windows import WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair
+from src.hardware.windows import InvalidCounterInterval, WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair
 from src.scheduler import CoreTelemetry
 
 
 def run(hardware, cpus, hot_c, cycles, output=None):
-    controller = LiveWorkerScheduler(hot_c)
+    controller = LiveWorkerScheduler(hot_c, guarded_handoff=True)
     topology = hardware.processors()
     pair = select_pair(topology, cpus)
     cpus = tuple(p.logical for p in pair)
@@ -34,20 +34,29 @@ def run(hardware, cpus, hot_c, cycles, output=None):
     owner = cpus[0]
     writer = None
     first_move = None
+    peak_before_move = None
     previous = hardware.sample(len(physical))
     with hardware.pinned(owner), logical_cpu_loads(cpus) as read_loads:
-        # Reserve the last cycle to observe a decision after any first migration.
-        for cycle in range(cycles + 1):
+        # Allow up to three fresh samples for feedback if Windows skips a rate interval.
+        for cycle in range(cycles + 3):
+            if (first_move is None and cycle >= cycles) or (first_move is not None and cycle > first_move + 3):
+                break
             tick = time.monotonic()
             cpu_start = time.thread_time()
             while time.monotonic() - tick < .80:
                 digest.update(chunk)
             cpu_seconds = time.thread_time() - cpu_start
-            time.sleep(max(0, 1.1 - (time.monotonic() - tick)))
             frame = next_frame(hardware, len(physical), previous)
-            logical_loads = read_loads()
+            try:
+                logical_loads = read_loads()
+            except InvalidCounterInterval as error:
+                print(f"Cycle {cycle:02} | SKIP | {error}", flush=True)
+                previous = frame
+                time.sleep(max(0, 1.1 - (time.monotonic() - tick)))
+                continue
             elapsed = time.monotonic()
-            demand = min(1., cpu_seconds / (elapsed - tick))
+            # Preserve the burst's planned duty cycle when the decision precedes its rest.
+            demand = min(1., cpu_seconds / max(1.1, elapsed - tick))
             temps, loads = frame
             readings = {cpu: CoreTelemetry(temps[ch], logical_loads[cpu], None)
                         for cpu, ch in zip(cpus, channels)}
@@ -63,6 +72,7 @@ def run(hardware, cpus, hot_c, cycles, output=None):
                 row[f"cpu{cpu}_physical_load_pct"] = loads[channels[cpus.index(cpu)]]
                 row[f"cpu{cpu}_state"] = item.status.name
             row.update(plan=plan.system_status.name, action="MOVE" if moved else "HOLD", reason=reason,
+                       handoff_us=controller.last_handoff_us, decision_to_placement_us=controller.last_decision_to_placement_us,
                        projection_horizon_s="", projected_source_C="", projected_destination_C="",
                        projected_pair_peak_reduction_C="", estimated_source_power_reduction_W="")
             if moved:
@@ -84,20 +94,27 @@ def run(hardware, cpus, hot_c, cycles, output=None):
             print(f"Cycle {cycle:02} | {states} | {row['plan']} | {row['action']} {owner}->{observed} | {reason}",
                   flush=True)
             if moved:
+                print(f"  Confirmed Windows handoff in {controller.last_handoff_us:.1f} microseconds.", flush=True)
                 print(f"  Model projection at +{row['projection_horizon_s']:g} s | "
                       f"source {row['projected_source_C']:.2f} C, destination {row['projected_destination_C']:.2f} C | "
                       f"pair peak reduction {row['projected_pair_peak_reduction_C']:.2f} C | "
                       f"estimated source power reduction {row['estimated_source_power_reduction_W']:.2f} W", flush=True)
             owner = observed
             if first_move is not None and cycle > first_move:
-                print(f"Verified feedback: cycle {first_move} moved the worker; cycle {cycle} used a new sensor frame.")
+                peak_after_move = max(r.temperature for r in readings.values())
+                print(f"Verified feedback: cycle {first_move} moved the worker. On the next decision "
+                      f"the measured pair peak changed from {peak_before_move:.1f} to {peak_after_move:.1f} C "
+                      f"({peak_after_move - peak_before_move:+.1f} C).")
                 return 0
             if moved:
                 first_move = cycle
-            elif cycle + 1 >= cycles:
-                break
+                peak_before_move = max(r.temperature for r in readings.values())
             previous = hardware.sample(len(physical)) if moved else frame
-    print("No approved migration during this run. Inspect the temperatures and planner reasons.")
+            time.sleep(max(0, 1.1 - (time.monotonic() - tick)))
+    if first_move is not None:
+        print("Placement confirmed. Windows utilization was unavailable for the follow-up decision.")
+    else:
+        print("No approved migration during this run. Inspect the temperatures and planner reasons.")
     return 2
 
 

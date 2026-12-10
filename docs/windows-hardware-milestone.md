@@ -60,7 +60,7 @@ Leave Core Temp running with absolute temperatures and a polling interval of at 
 ```powershell
 $trace = Join-Path $env:TEMP ("thermoshift-live-" + (Get-Date -Format yyyyMMdd-HHmmss) + ".csv")
 python -B -m examples.live_scheduler_demo --cpus 4 2 --hot-c 57 --csv $trace
-Import-Csv $trace | Format-Table cycle,thread_id,owner_before,observed_after,cpu4_C,cpu2_C,plan,action
+Import-Csv $trace | Format-Table cycle,thread_id,owner_before,observed_after,cpu4_C,cpu2_C,action,handoff_us,decision_to_placement_us
 ```
 
 Phase 1 moves the worker deliberately to verify which temperature channels belong to the two cores. Phase 2 starts a new Day 5 scheduling run. Only Phase 2 writes to this CSV. The example uses 57 °C as a **demonstration threshold**. Omitting `--hot-c` uses the project's normal 70 °C HOT threshold.
@@ -69,17 +69,25 @@ For each decision, the worker samples physical-core temperatures from Core Temp,
 
 Find a `MOVE` row. Its `owner_before` and `observed_after` should differ. On the **very next row**, check that the thread ID is the same, that the owner matches the previous destination, and that the new temperatures, decision, and reason were recorded. `HOLD` can indicate recovery, insufficient benefit, a busy destination, or cooldown. The controller waits for a changed Core Temp payload before replanning and stops if the provider stays unchanged. Core Temp supplies no sensor sequence number, so an individual temperature may legitimately repeat.
 
-The `MOVE` row includes the model's projection horizon, both projected temperatures, predicted peak reduction for the pair, and estimated source power reduction. The next row lists temperatures measured by Core Temp at the next decision. These need not be at the projection horizon. The hardware experiment uses live sensor readings to make each decision and the Day 5 model to estimate the benefit of a proposed move.
+On a `MOVE` row, `handoff_us` measures the affinity call through confirmation on the destination CPU. `decision_to_placement_us` also includes thermal analysis and planning. Both timers start after the sensor and utilization readings have been collected. Temperature samples are too far apart to resolve heat during the handoff itself. Compare the two core readings on the move row with the next fresh decision to see where heat went as the worker continued.
+
+The live demo uses the experimental guarded handoff. It reserves 3 °C below the HOT threshold and requires the projected destination to be at least 8 °C cooler than the measured source. The 8 °C setting comes from a destination's observed rise on this laptop. The trace records the projected temperatures, projection horizon, predicted pair peak reduction, and estimated source power reduction.
 
 In a [second verification at the default 70 °C threshold](../examples/traces/windows-i7-13620h-model-feedback.csv), cycle 10 moved thread 4480 from CPU 2 at 84.5 °C to CPU 4 at 64.5 °C. The model projected a 1.58 °C reduction in the pair's peak versus keeping the workload in place, over a 10-second horizon. After 1.10 seconds, both sensors read 63.5 °C. Cycle 11 evaluated that new sample and held the same thread on CPU 4 with status `NORMAL`.
 
-Exit code 0 means an automatic move and its next decision were verified. Code 2 means the mapping check was inconclusive or the planner approved no move in the configured window. Code 1 reports a sensor, counter, placement, or input error. Original affinity is restored when leaving the run. Use `--cycles` to change the observation window (24 decisions by default, plus one feedback decision if needed).
+Exit code 0 means an automatic move and its next decision were verified. Code 2 means mapping, migration, or follow-up could not be verified. Code 1 reports a sensor, counter, placement, or input error. The demo restores original affinity when it exits. Use `--cycles` to change the observation window (24 cycles by default). An invalid Windows rate interval skips that cycle. After a move, the demo allows up to three cycles to collect valid feedback.
 
 In the [recorded automatic run](../examples/traces/windows-i7-13620h-live-scheduler.csv), cycle 2 moved thread 20020 from CPU 4 (57.5 °C) to CPU 2 (50.5 °C). In cycle 3, CPU 4 read 52.5 °C and CPU 2 read 56.5 °C. The worker stayed on CPU 2. Its Day 5 thermal state was HOT as its temperature rose, while its measured temperature remained below the configured 57 °C migration threshold. The recorded run demonstrates the feedback mechanism; sustained cooling and throughput gains require matched hardware comparisons.
 
 ## Compare against normal Windows scheduling
 
-With Core Temp open, run this command from the repository root. It writes the trial summaries and per-channel samples to a new directory.
+To benchmark the same guarded policy used in the live demo, use this command with Core Temp running. It checks for a changed sensor frame at hashing checkpoints once at least 250 ms has elapsed since the last decision. The provider's refresh rate and the workload checkpoint spacing determine when a decision can actually run.
+
+```powershell
+python -B -m examples.windows_scheduler_benchmark --guarded-handoff --cpus 4 2 --hot-c 55 --pairs 2 --output "$env:TEMP\thermoshift-guarded-$(Get-Date -Format yyyyMMdd-HHmmss)"
+```
+
+For the original direct-move comparison, run this command from the repository root. It writes the trial summaries and per-channel samples to a new directory.
 
 ```powershell
 python -B -m examples.windows_scheduler_benchmark --output "$env:TEMP\thermoshift-benchmark"
