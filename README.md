@@ -49,6 +49,8 @@ Run `thermoshift.py check` with your selected Python to inspect the hardware bef
 
 On Windows, the live worker moves only between distinct physical cores in its starting core's Windows efficiency class. The scheduler compares verified cores in that class for thermal headroom and available capacity. The worker stays in place if no destination qualifies. When Windows reports three or more classes, the highest class is excluded from automatic scheduling. Both classes remain available on two-class systems.
 
+On Windows, `live --thermal-placement` enables an experimental policy that moves the test worker between its existing bursts. It considers the temperature of the whole chip and uses verified destinations in the worker's current performance class. See the [three-policy benchmark](docs/windows-scheduler-experiments.md#adaptive-thermal-placement).
+
 | Platform | Live worker requirements |
 |---|---|
 | Windows | 64-bit Python or the Windows build, one processor group and socket, at least two eligible physical cores, Windows performance counters, and Core Temp 1.21+ running with absolute per-core readings. The run verifies each candidate's sensor mapping before scheduling. |

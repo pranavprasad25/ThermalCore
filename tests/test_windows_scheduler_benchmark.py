@@ -4,10 +4,33 @@ from contextlib import nullcontext
 from unittest.mock import Mock, patch
 
 from examples import windows_scheduler_benchmark as bench
-from src.hardware.windows import CoreTempTelemetry
+from src.hardware.windows import CoreTempTelemetry, Processor
 
 
 class TestWindowsSchedulerBenchmark(unittest.TestCase):
+    def test_optimized_policy_places_before_existing_rest_without_extra_sleep(self):
+        hardware = Mock()
+        hardware.pinned.return_value = nullcontext()
+        hardware.running_cpu.return_value = 0
+        hardware.move_to.side_effect = lambda cpu: setattr(hardware.running_cpu, "return_value", cpu)
+        topology = tuple(Processor(cpu, cpu, 1, True, False) for cpu in (0, 2, 4))
+        hot = CoreTempTelemetry((64., 53., 51.), (60, 5, 5), (2000., 1600., 1500.), 10.)
+        cool = CoreTempTelemetry((55., 53., 56.), (5, 5, 70), (1500., 1600., 2000.), 8.)
+        hardware.sample_telemetry.side_effect = [hot] * 4 + [cool] * 4
+        with patch.object(bench, "BURSTS", 2), patch.object(bench, "BLOCKS_PER_BURST", 4), \
+                patch.object(bench.time, "perf_counter", side_effect=[0, .3, .49, .65, .85, 1.2, 1.4, 1.65, 1.8, 1.92]), \
+                patch.object(bench.time, "thread_time", side_effect=[0, .2, .4]), \
+                patch.object(bench, "logical_cpu_loads", return_value=nullcontext(lambda: {0: .8, 2: .10, 4: .05})), \
+                patch.object(bench, "settle", return_value=((51., 49., 50.), (0, 0, 0))), \
+                patch.object(bench.time, "sleep") as rest:
+            metrics, samples = bench.trial(hardware, (0, 2), (0, 1), 3, "Optimized", 70, None, guarded_handoff=True,
+                                          all_core_channels={0: 0, 2: 1, 4: 2}, topology=topology)
+        rest.assert_called_once_with(.30)
+        hardware.move_to.assert_called_once_with(4)
+        self.assertEqual(metrics["moves"], 1)
+        self.assertEqual(samples[3]["action"], "MOVE")
+        self.assertEqual(samples[4]["cpu_before"], 4)
+
     def test_start_matches_system_peak_and_each_candidate_core(self):
         reference = (57.5, 60.5, 59.5, 63.5)
         self.assertTrue(bench.matching_start((55., 59., 56.5, 64.), reference, (1, 2)))
