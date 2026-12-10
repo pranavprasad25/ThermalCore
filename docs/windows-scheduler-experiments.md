@@ -60,3 +60,20 @@ ThermoShift averaged 0.83 °C cooler and its median paired runtime was 0.55% sho
 In the matched benchmark, one 62.5 °C peak coincided with 3.89 GHz on the hot physical core and 12.33 W across the CPU package. A different 61.5 °C peak coincided with 3.79 GHz and 15.22 W. Both clocks were above Intel's 2.4 GHz performance-core base frequency. The trace contains occasional high clocks and package power together with high temperatures, but those observations also occurred without intervention. [Intel's i7-13620H frequency specifications](https://download.intel.com/newsroom/2023/client-computing/Intel-13th-Gen-Core-Mobile-Press-Deck.pdf#page=25)
 
 The directed replay hashed 6 GiB on each of CPUs 4 and 2. At the move, the latest reading for CPU 2 was 49.5 °C and 1.40 GHz at 9.09 W package power. At the first updated frame about 0.60 seconds later, CPU 2 read 52.5 °C and 1.40 GHz at 10.54 W. The replay captured heating after the move while the sampled destination clock stayed below base. A prior sample showed 3.69 GHz on CPU 2 while the worker was pinned to CPU 4. Core Temp clock ratios are sampled and power is package-wide, so the data cannot attribute a sub-second spike to this worker or rule out brief boost between frames. This replay was separate from the paired timing runs. [Directed clock and power trace](../examples/traces/windows-i7-13620h-boost-directed-probe.csv)
+
+## Cooler-core hints across verified cores
+
+The experimental policy broadened the source and destination beyond the two reference cores. Calibration corroborated all ten physical cores, and candidates remained within the worker's efficiency class. The demo threshold was 51 °C. A candidate had to be at least 2.5 °C cooler after a half-second projection of its warming trend and have at most 25% logical CPU utilization. Windows retained normal affinity. A hint ended on observation or at the first checkpoint after its 2.2-second deadline. [Reproduction command](windows-hardware-milestone.md#compare-against-normal-windows-scheduling)
+
+Six matched 16 GiB pairs ran on battery with the Balanced plan. The system peak and both reference cores started within 3 °C in all accepted pairs. One start mismatch was logged and retried. All accepted trials produced the same checksum and had package power and clocks at every checkpoint.
+
+| Measure | Windows | Cooler-core hints |
+|---|---:|---:|
+| Mean of trial peak temperatures | 60.50 °C | 59.17 °C |
+| Largest sampled clock across all cores | 3.89 GHz | 3.89 GHz |
+| Largest sampled package power | 23.38 W | 15.04 W |
+| Median paired elapsed-time difference | Baseline | −0.88% |
+
+The ThermoShift arm issued 22 hints and recorded 8 arrivals on the preferred physical core across all six trials. Twelve hints expired and two remained unresolved when their trials finished. These observations show the worker ran on the hinted core within the observation window. Windows could have chosen the same placement independently.
+
+Three pairs were both cooler and faster. One tied on temperature, one ran hotter, and two were slower. The peak differences, ThermoShift minus Windows, were −1, 0, −11, −1, +7, and −2 °C. The 11 °C pair drove the average. The five other pairs averaged +0.60 °C. The benchmark retains all six and the policy remains opt-in. The power figures are sampled peaks, with no energy-per-work or boost-causality conclusion. [Paired trials](../examples/traces/windows-i7-13620h-broad-hints/trials.csv) · [Raw telemetry and placement](../examples/traces/windows-i7-13620h-broad-hints/samples.csv) · [Rejected attempt](../examples/traces/windows-i7-13620h-broad-hints/rejected.txt)
