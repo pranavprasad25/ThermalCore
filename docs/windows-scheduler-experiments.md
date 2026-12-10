@@ -27,3 +27,13 @@ The [updated benchmark](windows-hardware-milestone.md#compare-against-normal-win
 The experimental arm began on performance core CPU 4 for up to two bursts. When the worker reached 57 °C and the other verified core was at least 3 °C cooler with logical CPU utilization at or below 15%, the scheduler pinned the next burst to that core. It checked placement after hashing the first quarter of the burst and then restored Windows placement at the end of the burst. All six ThermoShift trials confirmed a move from CPU 4 to CPU 2.
 
 The mean of the six trial peaks was 72.5 °C with Windows and 75.0 °C with ThermoShift. The peak was lower in one pair, equal in two, and higher in three. Median paired wall-clock time increased 0.24%. The experiment verified the migration behavior. The measured result does not support adopting the burst policy. [Paired trials](../examples/traces/windows-i7-13620h-matched-burst/trials.csv) · [Temperature and move samples](../examples/traces/windows-i7-13620h-matched-burst/samples.csv) · [Rejected attempt](../examples/traces/windows-i7-13620h-matched-burst/rejected.txt)
+
+### Where the burst experiment gained heat
+
+| Pair where ThermoShift was hotter | Destination at decision | Destination peak | Time after confirming the move |
+|---|---:|---:|---:|
+| 1 | 54.5 °C | 72.5 °C | 0.13 s |
+| 3 | 54.5 °C | 76.5 °C | 0.25 s |
+| 6 | 54.5 °C | 75.5 °C | 0.26 s |
+
+CPU 2 set the hottest measured temperature in each of these runs while it was still hosting the pinned burst. In the other three runs, the peak appeared later on physical core 6, outside the migration pair. The destination's starting temperature described its headroom at the decision, while the full burst consumed that headroom. These observations show where and when the peaks happened. The trace contains no frequency or package-power measurements to isolate the effects of boosting and background activity. [Burst samples](../examples/traces/windows-i7-13620h-matched-burst/samples.csv)
