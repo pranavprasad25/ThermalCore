@@ -19,3 +19,11 @@ The temperature statistic is the mean of paired peak differences. The runtime st
 | [70 °C with per-CPU counter recovery](../examples/traces/windows-i7-13620h-adaptive-valid-counters/trials.csv) | −0.17 °C | +3.99% | 0 |
 
 Each directory includes `samples.csv` with per-channel temperatures and observed worker placement. All 36 trials produced the same SHA-256 digest. The three experiments supplied no evidence of a migration policy that both reduced peak temperature and preserved runtime. Only the benchmark evidence was promoted to the main branch.
+
+## Matched-start experiment with a confirmed move in every trial
+
+The [updated benchmark](windows-hardware-milestone.md#compare-against-normal-windows-scheduling) rejects a pair if the second arm cannot start within 3 °C of the first arm for the hottest system reading and each candidate core. The new experiment finished six accepted pairs on AC power and the Balanced plan. One attempt timed out before running the second arm and was retried in the same order. Every accepted trial hashed 16 GiB with the same digest.
+
+The experimental arm began on performance core CPU 4 for up to two bursts. When the worker reached 57 °C and the other verified core was at least 3 °C cooler with logical CPU utilization at or below 15%, the scheduler pinned the next burst to that core. It checked placement after hashing the first quarter of the burst and then restored Windows placement at the end of the burst. All six ThermoShift trials confirmed a move from CPU 4 to CPU 2.
+
+The mean of the six trial peaks was 72.5 °C with Windows and 75.0 °C with ThermoShift. The peak was lower in one pair, equal in two, and higher in three. Median paired wall-clock time increased 0.24%. The experiment verified the migration behavior. The measured result does not support adopting the burst policy. [Paired trials](../examples/traces/windows-i7-13620h-matched-burst/trials.csv) · [Temperature and move samples](../examples/traces/windows-i7-13620h-matched-burst/samples.csv) · [Rejected attempt](../examples/traces/windows-i7-13620h-matched-burst/rejected.txt)
