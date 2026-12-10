@@ -7,6 +7,19 @@ from examples import windows_scheduler_benchmark as bench
 
 
 class TestWindowsSchedulerBenchmark(unittest.TestCase):
+    def test_start_matches_system_peak_and_each_candidate_core(self):
+        reference = (57.5, 60.5, 59.5, 63.5)
+        self.assertTrue(bench.matching_start((55., 59., 56.5, 64.), reference, (1, 2)))
+        self.assertFalse(bench.matching_start((55., 57., 59., 63.5), reference, (1, 2)))
+        self.assertFalse(bench.matching_start((55., 60., 59., 67.), reference, (1, 2)))
+
+    def test_cooldown_timeout_refuses_a_mismatched_start(self):
+        hardware = Mock()
+        hardware.sample.return_value = ((51., 65., 61.), (0, 0, 0))
+        with patch.object(bench.time, "sleep"), patch.object(bench.time, "monotonic", side_effect=[0, 46]):
+            with self.assertRaises(bench.StartTemperatureMismatch):
+                bench.settle(hardware, 3, (51., 58., 65.), (1, 2))
+
     def test_windows_arm_runs_unpinned_and_counts_hottest_unselected_core(self):
         hardware = Mock()
         hardware.sample.return_value = ((50., 52., 68.), (10, 20, 30))

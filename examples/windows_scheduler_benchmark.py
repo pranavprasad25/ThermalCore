@@ -19,15 +19,28 @@ CHUNK = bytes(64 * 1024)
 BURSTS = 16
 BLOCKS_PER_BURST = 16384
 
+START_TOLERANCE_C = 3
 
-def settle(hardware, count, target):
-    """Idle before every run, allowing extra time to match the second start of a pair."""
+
+class StartTemperatureMismatch(RuntimeError):
+    pass
+
+
+def matching_start(temperatures, target, channels):
+    return (abs(max(temperatures) - max(target)) <= START_TOLERANCE_C
+            and all(abs(temperatures[i] - target[i]) <= START_TOLERANCE_C for i in channels))
+
+
+def settle(hardware, count, target, channels=()):
+    """Wait for a matching measured start, or reject the attempt before timing it."""
     start = time.monotonic()
     time.sleep(6)
     while True:
         frame = hardware.sample(count)
-        if target is None or abs(max(frame[0]) - target) <= 3 or time.monotonic() - start >= 30:
+        if target is None or matching_start(frame[0], target, channels):
             return frame
+        if time.monotonic() - start >= 45:
+            raise StartTemperatureMismatch(f"Timed out matching {target}; latest readings {frame[0]}")
         time.sleep(1)
 
 
@@ -40,8 +53,9 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target):
     owner = cpus[0]
     # Open and prime the same utilization counters in both arms, outside the timed work.
     with logical_cpu_loads(cpus) as read_loads:
-        previous = settle(hardware, count, target)
-        initial_peak = max(previous[0])
+        previous = settle(hardware, count, target, channels)
+        initial_temperatures = previous[0]
+        initial_peak = max(initial_temperatures)
         start = time.perf_counter()
         changed_at = last_tick = start
         cpu_start = time.thread_time()
@@ -84,7 +98,8 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target):
                     time.sleep(.30)
     duration = time.perf_counter() - start
     peak = max(max(row[f"channel_{i}_C"] for i in range(count)) for row in samples)
-    return dict(start_peak_C=initial_peak, peak_C=peak, elapsed_s=round(duration, 5), moves=moves,
+    return dict(start_peak_C=initial_peak, **{f"start_channel_{i}_C": t for i, t in enumerate(initial_temperatures)},
+                peak_C=peak, elapsed_s=round(duration, 5), moves=moves,
                 bytes_hashed=BURSTS * BLOCKS_PER_BURST * len(CHUNK), sha256=digest.hexdigest()), samples
 
 
@@ -108,19 +123,29 @@ def run(args):
     cpus = tuple(p.logical for p in pair)
     mapping = core_temp_channels(topology)
     channels = tuple(mapping[p.physical] for p in pair)
-    if verify_mapping(hardware, cpus, None):
+    if verify_mapping(hardware, cpus, None) and verify_mapping(hardware, cpus[::-1], None):
         raise RuntimeError("Sensor mapping inconclusive. No timed trials started.")
     args.output.mkdir(parents=True, exist_ok=False)
     results = []
     with (args.output / "trials.csv").open("x", newline="", encoding="utf-8") as summary, (
         args.output / "samples.csv"
-    ).open("x", newline="", encoding="utf-8") as raw:
+    ).open("x", newline="", encoding="utf-8") as raw, (args.output / "rejected.txt").open("x", encoding="utf-8") as rejected:
         for index in range(args.pairs):
             modes = ("Windows", "ThermoShift") if index % 2 == 0 else ("ThermoShift", "Windows")
-            target = None
-            for position, mode in enumerate(modes, 1):
-                metrics, samples = trial(hardware, cpus, channels, len(mapping), mode, args.hot_c, target)
-                target = metrics["start_peak_C"]
+            for attempt in range(1, 4):
+                first = trial(hardware, cpus, channels, len(mapping), modes[0], args.hot_c, None)
+                target = tuple(first[0][f"start_channel_{i}_C"] for i in range(len(mapping)))
+                try:
+                    second = trial(hardware, cpus, channels, len(mapping), modes[1], args.hot_c, target)
+                except StartTemperatureMismatch as error:
+                    line = f"Pair {index + 1}, attempt {attempt}, {modes[0]} completed, {modes[1]} never started. {error}"
+                    print(line, flush=True)
+                    print(line, file=rejected, flush=True)
+                else:
+                    break
+            else:
+                raise RuntimeError(f"Pair {index + 1} could not be started at matching temperatures.")
+            for position, (mode, (metrics, samples)) in enumerate(zip(modes, (first, second)), 1):
                 key = dict(pair=index + 1, position=position, mode=mode)
                 row = dict(**key, **metrics)
                 if not results:
@@ -133,7 +158,7 @@ def run(args):
                 summary.flush()
                 raw.flush()
                 results.append(row)
-                print(f"Pair {index+1} {mode}: start {target:.1f} C, peak {metrics['peak_C']:.1f} C, "
+                print(f"Pair {index+1} {mode}: start {metrics['start_peak_C']:.1f} C, peak {metrics['peak_C']:.1f} C, "
                       f"{metrics['elapsed_s']:.3f} s, moves {metrics['moves']}", flush=True)
     delta_t, delta_time = zip(*paired_differences(results))
     print(f"ThermoShift minus Windows: mean peak change {mean(delta_t):+.2f} C; "
@@ -149,6 +174,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.pairs < 2 or args.pairs % 2:
         parser.error("Choose a positive even number of pairs for balanced run order.")
+    if not 0 < args.hot_c <= 70:
+        parser.error("Choose a HOT threshold greater than 0 and no more than 70 C.")
     try:
         run(args)
     except (OSError, ValueError, RuntimeError) as error:
