@@ -28,6 +28,15 @@ def core_temp_channels(processors):
     return {core: channel for channel, core in enumerate(physical)}
 
 
+def physical_representatives(processors, preferred=()):
+    """Choose one eligible logical execution lane for each physical core."""
+    representatives = {p.physical: p for p in preferred}
+    for cpu in sorted(processors, key=lambda p: (-p.efficiency, p.parked, p.logical)):
+        if cpu.eligible:
+            representatives.setdefault(cpu.physical, cpu)
+    return tuple(representatives.values())
+
+
 class _CounterValue(ct.Structure):
     _fields_ = [("status", ct.c_uint32), ("value", ct.c_double)]
 
@@ -78,6 +87,8 @@ def logical_cpu_loads(cpus, *, omit_invalid=False):
                     raise InvalidCounterInterval(f"Invalid Windows rate interval for CPU {cpu}.")
                 check(status)
                 if value.status not in (0, 1) or not 0 <= value.value <= 100:
+                    if omit_invalid:
+                        continue
                     raise ValueError(f"Invalid Windows utilization sample for CPU {cpu}.")
                 loads[cpu] = value.value / 100
             return loads
@@ -87,21 +98,23 @@ def logical_cpu_loads(cpus, *, omit_invalid=False):
         pdh.PdhCloseQuery(query)
 
 
-def select_pair(processors, requested=None):
+def select_pair(processors, requested=None, *, same_class=True):
     eligible = {p.logical: p for p in processors if p.eligible}
     if requested is not None:
         if any(cpu not in eligible for cpu in requested):
             raise ValueError("Choose logical CPUs available to this process.")
         a, b = (eligible[cpu] for cpu in requested)
-        if a.physical == b.physical or a.efficiency != b.efficiency:
+        if a.physical == b.physical:
+            raise ValueError("Choose two distinct physical cores.")
+        if same_class and a.efficiency != b.efficiency:
             raise ValueError("Choose two distinct physical cores of the same efficiency class.")
         return a, b
     ordered = sorted(eligible.values(), key=lambda p: (-p.efficiency, p.parked, p.logical))
     for a in ordered:
         for b in ordered:
-            if b.efficiency == a.efficiency and b.physical != a.physical:
+            if (not same_class or b.efficiency == a.efficiency) and b.physical != a.physical:
                 return a, b
-    raise ValueError("Two available physical cores of the same class are required.")
+    raise ValueError("Two available physical cores" + (" of the same class" if same_class else "") + " are required.")
 
 
 class CoreTempData(ct.LittleEndianStructure):

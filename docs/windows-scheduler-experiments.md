@@ -91,3 +91,26 @@ These i7-13620H experiments used the same 16 GiB hash, CPUs 4 and 2, a 55 °C be
 The initial guard's benchmark move took 133.7 µs from the affinity request to confirmed placement. At the next changed frame, the source had cooled from 63.5 to 55.5 °C and the destination had warmed from 50.5 to 53.5 °C. In a separate 57 °C live demo, the destination rose 8 °C and the pair peak rose 1 °C. That observation motivated testing an 8 °C projected gap. [Benchmark samples](../examples/traces/windows-i7-13620h-handoff/initial-guard-samples.csv) · [Initial live demo](../examples/traces/windows-i7-13620h-handoff/initial-guard-live.csv)
 
 In the guarded live demo, cycle 3 moved the same thread from CPU 4 to CPU 2. The decision took 984.2 µs including the 146.4 µs handoff. At cycle 4, 1.10 seconds later, CPU 4 had fallen from 62.5 to 54.5 °C and CPU 2 had risen from 51.5 to 62.5 °C. The pair peak held at 62.5 °C. These samples resolve heating during subsequent work. Temperature during the handoff is below the sensor's time resolution. [Guarded live trace](../examples/traces/windows-i7-13620h-handoff/guarded-live.csv)
+
+## All-core versus two-core scheduling
+
+The candidate pool covers every calibrated, process-eligible physical core on the i7-13620H, with one logical CPU representing each core. A changed sensor frame triggers an evaluation at the next eligible hashing checkpoint. The scheduler rejects candidates without usable utilization, sufficient projected thermal headroom or capacity, and ranks the remaining candidates using its existing policy score. Performance and efficiency cores both enter the candidate pool. The reported runtime includes the effects of switching between those core types.
+
+```powershell
+python -B -m examples.windows_scheduler_benchmark --compare-all-cores --cpus 0 2 --hot-c 70 --pairs 6 --output new-all-core-benchmark
+python -B thermoshift.py stats new-all-core-benchmark/trials.csv --samples new-all-core-benchmark/samples.csv
+```
+
+Both arms started on logical CPU 0 and used the guarded policy with a 70 °C trigger. The two-core arm could move between logical CPUs 0 and 2. The all-core arm could move among all ten calibrated physical cores. Both arms queried the same ten utilization counters, hashed 16 GiB with identical checksums and used the same burst and rest timing. The starting temperature of each calibrated channel and the system peak had to match within 3 °C. The run alternated arm order and used AC power and Windows Balanced. The primary measure was the highest temperature sampled across all ten physical-core channels during a trial.
+
+| Measure | Two-core | All-core |
+|---|---:|---:|
+| Mean whole-chip peak | 79.50 °C | 77.33 °C |
+| Mean elapsed time per 16 GiB | 14.584 s | 14.284 s |
+| Confirmed migrations | 7 | 6 |
+| Median decision to confirmed placement | 0.925 ms | 2.006 ms |
+| Estimated CPU package energy per trial | 209.81 J | 163.48 J |
+
+The all-core mean peak was **2.17 °C lower**. It was cooler in four of six pairs. Paired peak differences ranged from 14 °C cooler to 11 °C hotter. The largest cooling difference occurred when neither policy moved the worker. Across the four pairs where all-core did move, its peak averaged 1.00 °C higher. Those observed subsets are descriptive. The experiment gives mixed evidence on whether expanding the candidate pool improves cooling.
+
+The median paired runtime change was **+0.40%**. All-core ran cooler and completed at least as fast in one of six pairs. Four of its six moves used destinations outside CPUs 0 and 2, including efficiency cores 14 and 15. The package energy estimate integrates sampled watts between the first and last checkpoints, covering about 99% of each arm's elapsed time. The six pairs describe this workload and laptop. [Trial summaries](../examples/traces/windows-i7-13620h-all-core/trials.csv) · [Raw temperatures and placement](../examples/traces/windows-i7-13620h-all-core/samples.csv)

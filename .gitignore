@@ -57,3 +57,16 @@ dkms.conf
 __pycache__/
 *.pyc
 .venv/
+
+# Local secrets and credentials
+.env
+.env.*
+*.env
+!.env.example
+!.env.template
+.netrc
+_netrc
+*.pem
+*.key
+*.p12
+*.pfx

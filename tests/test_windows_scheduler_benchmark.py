@@ -62,6 +62,39 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
         self.assertGreaterEqual(samples[0]["decision_to_placement_us"], samples[0]["handoff_us"])
         self.assertTrue(all(s["handoff_us"] is None for s in samples[1:]))
 
+    def test_two_core_and_all_core_arms_start_on_same_cpu_and_differ_in_destinations(self):
+        def run_arm(mode):
+            hardware = Mock()
+            hardware.pinned.return_value = nullcontext()
+            hardware.running_cpu.return_value = 4
+
+            def move_to(cpu):
+                hardware.running_cpu.return_value = cpu
+
+            hardware.move_to.side_effect = move_to
+            hardware.sample_telemetry.return_value = CoreTempTelemetry(
+                (68., 47., 46., 39.), (80, 40, 5, 15), (2000., 1600., 1500., 1500.), 10.)
+            mapping = {4: 0, 2: 1, 6: 2, 8: 3}
+            with patch.object(bench, "BURSTS", 1), patch.object(bench, "BLOCKS_PER_BURST", 4), \
+                    patch.object(bench.time, "perf_counter", side_effect=[0, .35, .45, .85, .95, 1]), \
+                    patch.object(bench.time, "thread_time", side_effect=[0, .19]), \
+                    patch.object(bench, "logical_cpu_loads",
+                                 return_value=nullcontext(lambda: {4: .8, 2: .4, 6: .05})) as counters, \
+                    patch.object(bench, "settle", return_value=((45., 46., 47., 48.), (5, 5, 5, 5))) as settle:
+                metrics, _ = bench.trial(hardware, (4, 2), (0, 1), 4, mode, 55, None, guarded_handoff=True,
+                                         all_core_channels=mapping)
+            hardware.pinned.assert_called_once_with(4)
+            counters.assert_called_once_with(tuple(mapping), omit_invalid=True)
+            settle.assert_called_once_with(hardware, 4, None, tuple(mapping.values()))
+            return metrics, hardware
+
+        two, old_worker = run_arm("Two-core")
+        all_cores, new_worker = run_arm("All-core")
+        old_worker.move_to.assert_not_called()
+        new_worker.move_to.assert_called_once_with(6)
+        self.assertEqual(bench.paired_differences([dict(two, pair=1, mode="Two-core"),
+                                                  dict(all_cores, pair=1, mode="All-core")]), [(0, 0)])
+
     def test_differences_compare_equal_work_in_both_orders_and_include_holds(self):
         rows = [dict(pair=pair, mode=mode, bytes_hashed=100, sha256="abc", moves=0,
                      peak_C=65 if mode == "Windows" else 64, elapsed_s=10 if mode == "Windows" else 11)

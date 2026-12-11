@@ -19,6 +19,19 @@ class Worker:
 
 
 class TestLiveWorkerScheduler(unittest.TestCase):
+    def test_chooses_best_eligible_destination_beyond_the_original_pair(self):
+        worker = Worker()
+        controller = LiveWorkerScheduler(55, guarded_handoff=True)
+        plan, _ = controller.decide(0, {
+            2: CoreTelemetry(68, .8, None),
+            4: CoreTelemetry(47, .40, None),
+            6: CoreTelemetry(46, .25, None),
+            8: CoreTelemetry(39, None, None),
+            10: CoreTelemetry(44, .05, None),
+        }, 2, .55, worker)
+        self.assertTrue(plan.approved)
+        self.assertEqual(worker.moves, [10])
+
     def test_measured_heat_triggers_move_then_next_plan_uses_new_owner_and_temperatures(self):
         controller = LiveWorkerScheduler(55)
         worker = Worker()

@@ -24,9 +24,9 @@ def check_sensor_mapping(source_loads, destination_loads, source_channel, destin
             and all(change - destination >= 5 for i, change in enumerate(changes) if i != destination_channel))
 
 
-def run(hardware, requested, output):
+def run(hardware, requested, output, *, same_class=True, on_probe=None):
     cpus = hardware.processors()
-    source, destination = select_pair(cpus, requested)
+    source, destination = select_pair(cpus, requested, same_class=same_class)
     # Windows CoreIndex can be sparse. Check these proposed Core Temp channel ordinals
     # against the measured load transfer before concluding that the mapping is valid.
     physical = core_temp_channels(cpus)
@@ -55,6 +55,10 @@ def run(hardware, requested, output):
         for i, (temp, load) in enumerate(zip(temps, loads)):
             row[f"channel_{i}_C"] = round(temp, 2)
             row[f"channel_{i}_load_pct"] = load
+        if on_probe and target is not None:
+            on_probe(dict(phase="probe", source=source.logical, destination=destination.logical,
+                          owner=observed, source_row=a, destination_row=b, temps=(temps[a], temps[b]),
+                          tid=row["thread_id"]))
         if output:
             if writer is None:
                 writer = csv.DictWriter(output, fieldnames=row)
