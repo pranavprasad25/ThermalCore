@@ -15,14 +15,15 @@ from src.hardware.windows import InvalidCounterInterval, WindowsHardware, core_t
 from src.scheduler import CoreTelemetry
 
 
-def run(hardware, cpus, hot_c, cycles, output=None, *, full_window=False):
+def run(hardware, cpus, hot_c, cycles, output=None, *, full_window=False, on_sample=None):
     controller = LiveWorkerScheduler(hot_c, guarded_handoff=True)
     topology = hardware.processors()
     all_cores = cpus is None
     pair = select_pair(topology, cpus, same_class=not all_cores)
     physical = core_temp_channels(topology)
     print("Phase 1: verify the sensor mapping with directed placement tests.", flush=True)
-    channels = calibrated_cpus(hardware, topology, pair, all_cores=all_cores, require_initial=not all_cores)
+    channels = calibrated_cpus(hardware, topology, pair, all_cores=all_cores, require_initial=not all_cores,
+                               on_probe=on_sample)
 
     print(f"Phase 2: live Day 5 scheduling. Measured HOT threshold {hot_c:g} C. "
           f"Considering {len(channels)} physical cores.", flush=True)
@@ -35,7 +36,18 @@ def run(hardware, cpus, hot_c, cycles, output=None, *, full_window=False):
     decisions = 0
     peak_before_move = None
     previous = hardware.sample(len(physical))
+    # The floating demo follows a verified pair through its first move and next decision.
+    source, destination = (p.logical for p in pair)
+
+    def publish(phase, observed, temps, **details):
+        if on_sample:
+            on_sample(dict(phase=phase, owner=observed, source=source, destination=destination,
+                           source_row=channels[source], destination_row=channels[destination],
+                           temps=(temps[channels[source]], temps[channels[destination]]),
+                           tid=threading.get_native_id(), **details))
+
     with hardware.pinned(owner), logical_cpu_loads(channels, omit_invalid=True) as read_loads:
+        publish("hash", hardware.running_cpu(), previous[0])
         # Allow up to three fresh samples for feedback if Windows skips a rate interval.
         for cycle in range(cycles if full_window else cycles + 3):
             if not full_window and ((first_move is None and cycle >= cycles)
@@ -93,6 +105,15 @@ def run(hardware, cpus, hot_c, cycles, output=None, *, full_window=False):
                     writer.writeheader()
                 writer.writerow(row)
                 output.flush()
+            if on_sample:
+                if moved:
+                    source, destination = owner, observed
+                    move_time = elapsed
+                    publish("move", observed, temps, handoff_us=controller.last_handoff_us)
+                elif first_move is not None:
+                    publish("feedback", observed, temps, delay=elapsed - move_time)
+                else:
+                    publish("hold", observed, temps, reason=reason)
             states = " | ".join(f"CPU {c}: {readings[c].temperature:.1f} C {row[f'cpu{c}_state']}" for c in channels)
             print(f"Cycle {cycle:02} | {states} | {row['plan']} | {row['action']} {owner}->{observed} | {reason}",
                   flush=True)

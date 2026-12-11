@@ -55,6 +55,25 @@ Temperature depends on background activity, cooling, and polling time. Use the t
 
 ## Verify an automatic move and the next scheduler decision
 
+### Watch the live demo in a floating monitor
+
+In the portable Windows app, open the tray icon and click **Run handoff demo**.
+The panel calibrates two same-class cores, then runs the guarded hash worker with
+a 57 °C demonstration threshold. Orange marks the source row and teal marks
+the destination when the thread arrives. The card distinguishes calibration,
+confirmed placement, and the next measured sample. It keeps the final decision
+visible after the demo ends. Closing the panel ends its worker.
+
+Leave Core Temp running. From the repository root, run these commands in PowerShell. The small always-on-top window opens in the upper-left corner. It shows each sensor channel's temperature, load and clock speed, highlights the hottest reading, and displays package power when available.
+
+```powershell
+$trace = Join-Path $env:TEMP ("thermoshift-panel-" + (Get-Date -Format yyyyMMdd-HHmmss) + ".csv")
+Start-Process pythonw -ArgumentList "-B -m examples.live_temperature_panel --csv `"$trace`""
+python -B -m examples.live_scheduler_demo --cpus 4 10 --hot-c 70 --csv $trace
+```
+
+The CPU pair above is for the i7-13620H. Select a pair on distinct eligible same-class physical cores for another machine. Use the printed calibration mapping to match Windows CPU numbers to the panel's Core Temp channel numbers. The panel refreshes once per second and keeps the last confirmed scheduler handoff visible until you close it.
+
 Leave Core Temp running with absolute temperatures and a polling interval of at most 1,000 ms. From the repository root on the i7-13620H, run:
 
 ```powershell

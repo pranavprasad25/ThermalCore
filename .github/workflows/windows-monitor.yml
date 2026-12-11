@@ -1,0 +1,23 @@
+name: Windows monitor
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  portable-monitor:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+      - run: python -m pip install pyinstaller==6.21.0
+      - name: Build the Windows tray monitor
+        run: ./windows/build-monitor.ps1 -OutputDirectory "$env:RUNNER_TEMP/thermalcore-monitor"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ThermalCore-Windows
+          path: ${{ runner.temp }}/thermalcore-monitor/ThermalCore/
+          include-hidden-files: true
+          if-no-files-found: error

@@ -25,11 +25,12 @@ def verification_pairs(processors):
             yield group[index], group[(index + 1) % len(group)]
 
 
-def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True):
+def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True, on_probe=None):
     """Return calibrated logical lanes and their Core Temp channel ordinals."""
     def confirm(first, second):
         for a, b in ((first, second), (second, first)):
-            if verify_mapping(hardware, (a.logical, b.logical), None, same_class=False) == 0:
+            options = {"on_probe": on_probe} if on_probe else {}
+            if verify_mapping(hardware, (a.logical, b.logical), None, same_class=False, **options) == 0:
                 return True
         return False
 
