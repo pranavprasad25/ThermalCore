@@ -1,4 +1,4 @@
-"""Run the live scheduler across calibrated Windows physical cores."""
+"""Run the live scheduler across calibrated Windows cores of one efficiency class."""
 
 import argparse
 import csv
@@ -11,33 +11,38 @@ from pathlib import Path
 
 from examples.windows_cpu_topology import calibrated_cpus
 from src.hardware.live_scheduler import LiveWorkerScheduler, next_frame
-from src.hardware.windows import InvalidCounterInterval, WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair
+from src.hardware.windows import (
+    InvalidCounterInterval, WindowsHardware, core_temp_channels, live_migration_processors, logical_cpu_loads,
+    select_pair,
+)
 from src.scheduler import CoreTelemetry
 
 
 def run(hardware, cpus, hot_c, cycles, output=None, *, full_window=False, on_sample=None):
     controller = LiveWorkerScheduler(hot_c, guarded_handoff=True)
     topology = hardware.processors()
-    all_cores = cpus is None
-    pair = select_pair(topology, cpus, same_class=not all_cores)
+    scan_class = cpus is None
+    migration_pool = live_migration_processors(topology)
+    if cpus and any(cpu.logical in cpus for cpu in topology if cpu not in migration_pool):
+        raise ValueError("Live scheduling skips the highest efficiency class on systems with three or more classes.")
+    pair = select_pair(migration_pool, cpus)
     physical = core_temp_channels(topology)
     print("Phase 1: verify the sensor mapping with directed placement tests.", flush=True)
-    channels = calibrated_cpus(hardware, topology, pair, all_cores=all_cores, require_initial=not all_cores,
-                               on_probe=on_sample)
+    channels = calibrated_cpus(hardware, topology, pair, all_cores=scan_class, require_initial=not scan_class,
+                               on_probe=on_sample, same_class_only=True)
 
     print(f"Phase 2: live Day 5 scheduling. Measured HOT threshold {hot_c:g} C. "
-          f"Considering {len(channels)} physical cores.", flush=True)
+          f"Considering {len(channels)} physical cores in Windows efficiency class {pair[0].efficiency}.", flush=True)
     start = time.monotonic()
     chunk = bytes(64 * 1024)
     digest = hashlib.sha256()
-    owner = next(iter(channels))
+    source, destination, *_ = channels
+    owner = source
     writer = None
     first_move = None
     decisions = 0
     peak_before_move = None
     previous = hardware.sample(len(physical))
-    # The floating demo follows a verified pair through its first move and next decision.
-    source, destination = (p.logical for p in pair)
 
     def publish(phase, observed, temps, **details):
         if on_sample:

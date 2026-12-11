@@ -2,17 +2,74 @@ import struct
 import unittest
 from contextlib import nullcontext, redirect_stdout
 from io import StringIO
+from itertools import count
 from unittest.mock import Mock, patch
 
 from examples.hardware_migration_demo import check_sensor_mapping
+from examples.live_scheduler_demo import run as run_live
 from examples.windows_cpu_topology import calibrated_cpus, report, verification_pairs
 from src.hardware.windows import (
     CoreTempData, CoreTempExtendedData, Processor, WindowsHardware,
-    _decode_cpu_sets, core_temp_channels, select_pair,
+    _decode_cpu_sets, core_temp_channels, live_migration_processors, select_pair,
 )
 
 
 class TestHardwareMigration(unittest.TestCase):
+    def test_live_migration_pool_uses_reported_classes_even_when_highest_is_reserved(self):
+        normal = Processor(0, 0, 2, True, False)
+        high = Processor(2, 2, 5, True, False)
+        ultra = Processor(4, 4, 9, False, False)
+        self.assertEqual(live_migration_processors((normal,)), (normal,))
+        self.assertEqual(live_migration_processors((normal, high)), (normal, high))
+        self.assertEqual(live_migration_processors((normal, high, ultra)), (normal, high))
+
+    def test_live_scheduler_calibrates_and_moves_only_within_the_starting_class(self):
+        topology = tuple(Processor(cpu, cpu, tier, True, False)
+                         for cpu, tier in enumerate((9, 2, 5, 2, 5, 5, 9)))
+        for cpus, expected in ((None, (2, 4, 5)), ((1, 3), (1, 3))):
+            with self.subTest(cpus=cpus):
+                source, destination, *_ = expected
+                owner = [source]
+                hardware = Mock()
+                hardware.processors.return_value = topology
+                hardware.running_cpu.side_effect = lambda: owner[0]
+                hardware.pinned.side_effect = lambda _: nullcontext()
+                hardware.move_to.side_effect = lambda cpu: owner.__setitem__(0, cpu)
+                temps = [38.] * len(topology)
+                temps[source], temps[destination] = 68., 45.
+                if len(expected) == 3:
+                    temps[expected[2]] = 65.
+                frame = (temps, [0] * len(temps))
+                hardware.sample.return_value = frame
+                loads = {cpu: (.85 if cpu == source else .03) for cpu in expected}
+                events = []
+                with (
+                    patch("examples.windows_cpu_topology.verify_mapping", return_value=0) as verify,
+                    patch("examples.live_scheduler_demo.logical_cpu_loads", return_value=nullcontext(lambda: loads))
+                    as counters,
+                    patch("examples.live_scheduler_demo.next_frame", return_value=frame),
+                    patch("examples.live_scheduler_demo.time.monotonic", side_effect=count(step=.25)),
+                    patch("examples.live_scheduler_demo.time.thread_time", side_effect=[0., .66]),
+                    redirect_stdout(StringIO()),
+                ):
+                    self.assertEqual(run_live(hardware, cpus, 57, 1, full_window=True, on_sample=events.append), 0)
+                self.assertTrue(verify.call_args_list)
+                self.assertTrue(all(set(call.args[1]) <= set(expected) for call in verify.call_args_list))
+                self.assertEqual(counters.call_args.args[0], {cpu: cpu for cpu in expected})
+                hardware.move_to.assert_called_once_with(destination)
+                self.assertEqual(events[-1]["phase"], "move")
+                self.assertEqual(events[-1]["destination_row"], destination)
+
+    def test_live_scheduler_rejects_cross_class_and_highest_class_pairs(self):
+        hardware = Mock()
+        hardware.processors.return_value = tuple(Processor(cpu, cpu, tier, True, False)
+                                                for cpu, tier in enumerate((2, 5, 9, 9)))
+        with self.assertRaisesRegex(ValueError, "same efficiency class"):
+            run_live(hardware, (0, 1), 57, 1)
+        with self.assertRaisesRegex(ValueError, "skips the highest"):
+            run_live(hardware, (2, 3), 57, 1)
+        hardware.pinned.assert_not_called()
+
     def test_calibration_includes_other_efficiency_classes_and_excludes_unverified_cores(self):
         source = Processor(0, 0, 1, True, False)
         sibling = Processor(1, 0, 1, True, False)

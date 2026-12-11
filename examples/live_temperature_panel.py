@@ -6,6 +6,7 @@ import queue
 import sys
 import threading
 import tkinter as tk
+from collections import Counter
 from pathlib import Path
 from tkinter import ttk
 
@@ -29,19 +30,21 @@ def run_demo(events):
     """Own a bounded hashing worker. Only the Tk thread touches the window."""
     try:
         from examples.live_scheduler_demo import run
-        from src.hardware.windows import physical_representatives, select_pair
+        from src.hardware.windows import live_migration_processors, physical_representatives
         hw = WindowsHardware()
         topology = hw.processors()
         rows = core_temp_channels(topology)
         temps, loads = hw.sample(len(rows))
-        source, fallback = select_pair(topology, None)
-        candidates = [p for p in physical_representatives(topology)
-                      if p.efficiency == source.efficiency]
-        # Prefer a warm source and a cool, lightly loaded destination of the same class.
-        if len(candidates) >= 2:
-            source = max(candidates, key=lambda p: temps[rows[p.physical]])
-            fallback = min((p for p in candidates if p.physical != source.physical),
-                           key=lambda p: (temps[rows[p.physical]], loads[rows[p.physical]]))
+        candidates = physical_representatives(live_migration_processors(topology))
+        class_counts = Counter(cpu.efficiency for cpu in candidates)
+        sources = [cpu for cpu in candidates if class_counts[cpu.efficiency] >= 2]
+        if not sources:
+            raise ValueError("The demo needs two eligible physical cores in the same supported class.")
+        source = max(sources, key=lambda p: temps[rows[p.physical]])
+        fallback = min(
+            (cpu for cpu in candidates if cpu.efficiency == source.efficiency and cpu.physical != source.physical),
+            key=lambda p: (temps[rows[p.physical]], loads[rows[p.physical]]),
+        )
         result = run(hw, (source.logical, fallback.logical), 57, 30, on_sample=events.put)
         message = "" if result == 0 else "The run ended before a handoff and follow-up were both confirmed."
     except Exception as exc:

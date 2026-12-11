@@ -25,19 +25,23 @@ def verification_pairs(processors):
             yield group[index], group[(index + 1) % len(group)]
 
 
-def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True, on_probe=None):
+def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True, on_probe=None,
+                    same_class_only=False):
     """Return calibrated logical lanes and their Core Temp channel ordinals."""
     def confirm(first, second):
+        options = {"on_probe": on_probe} if on_probe else {}
         for a, b in ((first, second), (second, first)):
-            options = {"on_probe": on_probe} if on_probe else {}
-            if verify_mapping(hardware, (a.logical, b.logical), None, same_class=False, **options) == 0:
+            if verify_mapping(hardware, (a.logical, b.logical), None, same_class=same_class_only, **options) == 0:
                 return True
         return False
 
     verified = {p.physical for p in pair} if confirm(*pair) else set()
     if require_initial and not verified:
         raise RuntimeError("Initial Core Temp mapping inconclusive.")
-    representatives = physical_representatives(topology, pair) if all_cores else pair
+    candidates = topology
+    if same_class_only:
+        candidates = tuple(cpu for cpu in topology if cpu.efficiency == pair[0].efficiency)
+    representatives = physical_representatives(candidates, pair) if all_cores else pair
     if all_cores:
         for a, b in verification_pairs(representatives):
             if not {a.physical, b.physical} <= verified and confirm(a, b):
