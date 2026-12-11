@@ -1,18 +1,25 @@
 # ThermalCore (ThermoShift)
 
-ThermoShift explores **thermal-aware CPU scheduling**. Its simulator runs on Windows, macOS and Linux. A separate live mode measures temperatures and schedules one test worker on supported Windows and Linux hardware.
+ThermalCore is a Windows x64 background scheduler that watches per-core temperatures and asks Windows to move busy app threads to cooler cores. It starts in the tray at sign-in and keeps monitoring while your PC is awake, including when the floating panel is closed.
 
-[Download ThermalCore for Windows and read the setup guide](https://pranavprasad25.github.io/ThermalCore/)
+## Install ThermalCore for Windows
 
-## How it works
+1. Download the **Windows setup ZIP**, right-click it, and choose **Extract All**. If an older portable ThermalCore is running, quit it from the tray first. [Download and setup guide](https://pranavprasad25.github.io/ThermalCore/)
+2. Start **64-bit Core Temp 1.21 or later**. Enable absolute per-core temperatures and configure Core Temp to start with Windows so readings are available after sign-in. [Get Core Temp](https://www.alcpu.com/CoreTemp/)
+3. Double-click `Setup.cmd` in the extracted folder and approve Windows Installer. Setup installs the scheduler and its trace service, then starts the tray app.
+4. Open the taskbar’s **^** menu and click the thermometer-chip icon. The floating monitor opens in the **top-right corner** with live readings and the last confirmed handoff. Close the panel to keep monitoring in the background, or choose **Quit ThermalCore** from the tray menu to stop for this session.
 
-1. **Read the cores.** The simulator estimates power and temperature from CPU utilization. On Windows, the prototype reads temperatures, clock speeds, and package power from Core Temp and utilization from Windows.
-2. **Choose where the work should run.** The scheduler looks for hot cores and checks whether a cooler core has enough capacity for the workload.
-3. **Move and check again.** In simulation, the model updates power and temperature after the move. On hardware, the prototype can move a test thread or give Windows a temporary preference for a cooler core. The next decision uses a fresh reading.
+## How automatic scheduling works
 
-## Run on your laptop
+When a physical core reaches **75 °C**, ThermalCore briefly samples Windows scheduler events to identify a busy app thread on that core. It looks for a different physical core in the **same Windows efficiency class** that is at least **6 °C cooler**, below **75 °C**, and at most **45% loaded**.
 
-**Windows background scheduler.** Download the setup ZIP from the [ThermalCore website](https://pranavprasad25.github.io/ThermalCore/), extract all files, and run `Setup.cmd`. Enable absolute temperatures and sign-in startup in 64-bit [Core Temp](https://www.alcpu.com/CoreTemp/). The native tray app starts at sign-in and continues monitoring when its top-right panel is closed. At 75 °C it can request a cooler same-class core for a busy thread in your session. The trace service verifies actual placement. The source-only worker examples below are development tests.
+ThermalCore respects the app’s CPU affinity and explicit CPU sets. Windows makes the placement decision. The panel records a handoff only after Windows observes the thread running on the destination CPU. If no core qualifies, ThermalCore keeps watching.
+
+Live scheduling requires one socket, one processor group, matching per-core sensors, and two eligible physical cores in the same class. On systems with three or more classes, ThermalCore leaves the highest tier alone.
+
+## Run the ThermoShift simulator or development tests
+
+The repository also includes a cross-platform simulator and a live test worker for supported Windows and Linux systems. These tools can be run separately from the installed Windows tray app.
 
 **Without installing Python**, sign in to GitHub, open a successful [CI run on main](https://github.com/pranavprasad25/ThermalCore/actions/workflows/ci.yml?query=branch%3Amain) and download the artifact for your system. Builds cover Windows x64, Linux x64 (built on Ubuntu 22.04), and Intel and Apple silicon Macs (built on macOS 15). Unzip the download, extract the enclosed `.tar.gz`, and keep the extracted folder together. In that folder run `.\thermoshift.exe check` in PowerShell or `./thermoshift check` on macOS/Linux. Replace `check` with `simulate --scenario heating --show` to open the dashboard.
 
