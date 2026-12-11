@@ -10,6 +10,8 @@ ThermoShift explores **thermal-aware CPU scheduling**. Its simulator runs on Win
 
 ## Run on your laptop
 
+**Windows floating monitor.** Download the **ThermalCore-Windows** artifact from a successful Windows monitor workflow run. Extract the ZIP and double-click `ThermalCore.exe` once. Click the thermometer-chip icon under the taskbar's **^** arrow to open the always-on-top panel. Closing the panel releases its memory. Right-click the icon and choose **Quit ThermalCore** to exit. Live readings require [Core Temp](https://www.alcpu.com/CoreTemp/) running with absolute temperatures enabled. Turn off its per-core tray icons in its notification area settings to keep the sensor numbers inside the panel.
+
 **Without installing Python**, sign in to GitHub, open a successful [CI run on main](https://github.com/pranavprasad25/ThermalCore/actions/workflows/ci.yml?query=branch%3Amain) and download the artifact for your system. Builds cover Windows x64, Linux x64 (built on Ubuntu 22.04), and Intel and Apple silicon Macs (built on macOS 15). Unzip the download, extract the enclosed `.tar.gz`, and keep the extracted folder together. In that folder run `.\thermoshift.exe check` in PowerShell or `./thermoshift check` on macOS/Linux. Replace `check` with `simulate --scenario heating --show` to open the dashboard.
 
 **From source**, use Python 3.10 or newer. The terminal simulator needs only the standard library. From the repository directory run:
@@ -36,12 +38,26 @@ Click **Step** to follow the modeled workload. On a machine without a graphical 
 
 Run `thermoshift.py check` with your selected Python to inspect the hardware before starting a workload. Then use `thermoshift.py live --cycles 12` with the same interpreter. The portable executable accepts the same commands. A live run can finish with every decision marked **HOLD** if there is no suitable cooler destination.
 
+Live scheduling considers all eligible physical cores with verified sensor mappings and usable telemetry. It uses one logical CPU per physical core and compares projected temperature, capacity after the move, and migration cost. On hybrid processors the candidate pool includes both performance and efficiency cores.
+
 | Platform | Live worker requirements |
 |---|---|
-| Windows | 64-bit Python or the Windows build, one processor group and socket, two eligible same-class physical cores, Windows performance counters, and Core Temp 1.21+ running with absolute per-core readings. The run verifies the sensor mapping before scheduling. |
+| Windows | 64-bit Python or the Windows build, one processor group and socket, at least two eligible physical cores, Windows performance counters, and Core Temp 1.21+ running with absolute per-core readings. The run verifies each candidate's sensor mapping before scheduling. |
 | Linux | Thread affinity, readable `/proc/stat`, and two eligible physical cores with Intel `coretemp` package and core labels in sysfs. The worker uses the kernel's package and physical-core IDs to match temperatures to CPUs. |
 | macOS and laptops without compatible sensors | Use the simulator, including the dashboard and trace. |
 
 For live Windows measurements and matched comparisons against normal Windows scheduling, see the [hardware guide](docs/windows-hardware-milestone.md) and [benchmark results](docs/windows-scheduler-experiments.md).
+
+### Measure cooling and migration
+
+Use the same interpreter as above. A full live observation keeps collecting temperatures after a handoff. Choose a new output filename for each run.
+
+```text
+python thermoshift.py live --hot-c 70 --cycles 40 --full-window --csv live.csv
+python thermoshift.py stats live.csv
+python thermoshift.py stats trials.csv --samples samples.csv
+```
+
+The last command takes the two files from one Windows benchmark. It reports paired cooling and runtime changes, throughput, placements per minute, measured handoff latency, and sampled package energy when available. For a live trace, it reports how soon the source was first sampled below HOT and compares projected source and destination temperatures with a sample at the forecast horizon. A later move, a short trace, or a late sample can leave a forecast unscored. See the [laptop performance analysis](docs/laptop-performance.md) and the [all-core comparison](docs/windows-scheduler-experiments.md#all-core-versus-two-core-scheduling).
 
 [MIT License](LICENSE)

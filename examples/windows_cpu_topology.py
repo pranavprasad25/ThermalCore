@@ -9,24 +9,51 @@ from datetime import datetime, timezone
 from io import StringIO
 
 from examples.hardware_migration_demo import run as verify_mapping
-from src.hardware.windows import WindowsHardware, core_temp_channels, logical_cpu_loads
+from src.hardware.windows import WindowsHardware, core_temp_channels, logical_cpu_loads, physical_representatives
 from src.scheduler import DestinationConfig
 
 
 def verification_pairs(processors):
     """Cover eligible physical cores with pairs from the same efficiency class."""
-    representatives = {}
-    for cpu in sorted(processors, key=lambda p: (p.parked, p.logical)):
-        if cpu.eligible:
-            representatives.setdefault(cpu.physical, cpu)
     classes = defaultdict(list)
-    for cpu in representatives.values():
+    for cpu in physical_representatives(processors):
         classes[cpu.efficiency].append(cpu)
     for group in classes.values():
         if len(group) < 2:
             continue
         for index in range(0, len(group), 2):
             yield group[index], group[(index + 1) % len(group)]
+
+
+def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True, on_probe=None):
+    """Return calibrated logical lanes and their Core Temp channel ordinals."""
+    def confirm(first, second):
+        for a, b in ((first, second), (second, first)):
+            options = {"on_probe": on_probe} if on_probe else {}
+            if verify_mapping(hardware, (a.logical, b.logical), None, same_class=False, **options) == 0:
+                return True
+        return False
+
+    verified = {p.physical for p in pair} if confirm(*pair) else set()
+    if require_initial and not verified:
+        raise RuntimeError("Initial Core Temp mapping inconclusive.")
+    representatives = physical_representatives(topology, pair) if all_cores else pair
+    if all_cores:
+        for a, b in verification_pairs(representatives):
+            if not {a.physical, b.physical} <= verified and confirm(a, b):
+                verified.update((a.physical, b.physical))
+        # Use a corroborated core as a reference for singleton classes or noisy probes.
+        reference = next((cpu for cpu in representatives if cpu.physical in verified), None)
+        for cpu in representatives:
+            if reference is not None and cpu.physical not in verified and confirm(reference, cpu):
+                verified.add(cpu.physical)
+    if len(verified) < 2:
+        raise RuntimeError("Core Temp calibration did not confirm two physical cores.")
+    mapping = core_temp_channels(topology)
+    channels = {p.logical: mapping[p.physical] for p in representatives if p.physical in verified}
+    print(f"Calibrated {len(channels)}/{len(representatives)} eligible physical cores. "
+          f"Logical CPU to Core Temp channel: {channels}", flush=True)
+    return channels
 
 
 def report(hardware, verify):

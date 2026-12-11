@@ -1,4 +1,4 @@
-"""Run the Day 5 scheduler on two real Windows cores and trace its next decision."""
+"""Run the live scheduler across calibrated Windows physical cores."""
 
 import argparse
 import csv
@@ -9,37 +9,49 @@ import time
 from contextlib import nullcontext
 from pathlib import Path
 
-from examples.hardware_migration_demo import run as verify_mapping
+from examples.windows_cpu_topology import calibrated_cpus
 from src.hardware.live_scheduler import LiveWorkerScheduler, next_frame
 from src.hardware.windows import InvalidCounterInterval, WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair
 from src.scheduler import CoreTelemetry
 
 
-def run(hardware, cpus, hot_c, cycles, output=None):
+def run(hardware, cpus, hot_c, cycles, output=None, *, full_window=False, on_sample=None):
     controller = LiveWorkerScheduler(hot_c, guarded_handoff=True)
     topology = hardware.processors()
-    pair = select_pair(topology, cpus)
-    cpus = tuple(p.logical for p in pair)
+    all_cores = cpus is None
+    pair = select_pair(topology, cpus, same_class=not all_cores)
     physical = core_temp_channels(topology)
-    channels = [physical[p.physical] for p in pair]
-    print("Phase 1: verify the sensor mapping with the directed placement test.", flush=True)
-    if verify_mapping(hardware, cpus, None):
-        return 2
+    print("Phase 1: verify the sensor mapping with directed placement tests.", flush=True)
+    channels = calibrated_cpus(hardware, topology, pair, all_cores=all_cores, require_initial=not all_cores,
+                               on_probe=on_sample)
 
     print(f"Phase 2: live Day 5 scheduling. Measured HOT threshold {hot_c:g} C. "
-          f"Core Temp channels {channels} for Windows CPUs {cpus}.", flush=True)
+          f"Considering {len(channels)} physical cores.", flush=True)
     start = time.monotonic()
     chunk = bytes(64 * 1024)
     digest = hashlib.sha256()
-    owner = cpus[0]
+    owner = next(iter(channels))
     writer = None
     first_move = None
+    decisions = 0
     peak_before_move = None
     previous = hardware.sample(len(physical))
-    with hardware.pinned(owner), logical_cpu_loads(cpus) as read_loads:
+    # The floating demo follows a verified pair through its first move and next decision.
+    source, destination = (p.logical for p in pair)
+
+    def publish(phase, observed, temps, **details):
+        if on_sample:
+            on_sample(dict(phase=phase, owner=observed, source=source, destination=destination,
+                           source_row=channels[source], destination_row=channels[destination],
+                           temps=(temps[channels[source]], temps[channels[destination]]),
+                           tid=threading.get_native_id(), **details))
+
+    with hardware.pinned(owner), logical_cpu_loads(channels, omit_invalid=True) as read_loads:
+        publish("hash", hardware.running_cpu(), previous[0])
         # Allow up to three fresh samples for feedback if Windows skips a rate interval.
-        for cycle in range(cycles + 3):
-            if (first_move is None and cycle >= cycles) or (first_move is not None and cycle > first_move + 3):
+        for cycle in range(cycles if full_window else cycles + 3):
+            if not full_window and ((first_move is None and cycle >= cycles)
+                                    or (first_move is not None and cycle > first_move + 3)):
                 break
             tick = time.monotonic()
             cpu_start = time.thread_time()
@@ -49,6 +61,8 @@ def run(hardware, cpus, hot_c, cycles, output=None):
             frame = next_frame(hardware, len(physical), previous)
             try:
                 logical_loads = read_loads()
+                if owner not in logical_loads:
+                    raise InvalidCounterInterval(f"Worker CPU {owner} utilization unavailable.")
             except InvalidCounterInterval as error:
                 print(f"Cycle {cycle:02} | SKIP | {error}", flush=True)
                 previous = frame
@@ -58,9 +72,10 @@ def run(hardware, cpus, hot_c, cycles, output=None):
             # Preserve the burst's planned duty cycle when the decision precedes its rest.
             demand = min(1., cpu_seconds / max(1.1, elapsed - tick))
             temps, loads = frame
-            readings = {cpu: CoreTelemetry(temps[ch], logical_loads[cpu], None)
-                        for cpu, ch in zip(cpus, channels)}
+            readings = {cpu: CoreTelemetry(temps[ch], logical_loads.get(cpu), None)
+                        for cpu, ch in channels.items()}
             plan, reason = controller.decide(elapsed - start, readings, owner, demand, hardware)
+            decisions += 1
             observed = hardware.running_cpu()
             moved = bool(plan.approved)
             row = dict(cycle=cycle, elapsed_s=round(elapsed - start, 3), thread_id=threading.get_native_id(),
@@ -68,9 +83,9 @@ def run(hardware, cpus, hot_c, cycles, output=None):
             for item in plan.detection.cores:
                 cpu = item.core_id
                 row[f"cpu{cpu}_C"] = readings[cpu].temperature
-                row[f"cpu{cpu}_logical_load_pct"] = round(logical_loads[cpu] * 100, 1)
-                row[f"cpu{cpu}_physical_load_pct"] = loads[channels[cpus.index(cpu)]]
-                row[f"cpu{cpu}_state"] = item.status.name
+                row[f"cpu{cpu}_logical_load_pct"] = round(logical_loads[cpu] * 100, 1) if cpu in logical_loads else None
+                row[f"cpu{cpu}_physical_load_pct"] = loads[channels[cpu]]
+                row[f"cpu{cpu}_state"] = item.status.name if item.status is not None else "UNAVAILABLE"
             row.update(plan=plan.system_status.name, action="MOVE" if moved else "HOLD", reason=reason,
                        handoff_us=controller.last_handoff_us, decision_to_placement_us=controller.last_decision_to_placement_us,
                        projection_horizon_s="", projected_source_C="", projected_destination_C="",
@@ -90,7 +105,16 @@ def run(hardware, cpus, hot_c, cycles, output=None):
                     writer.writeheader()
                 writer.writerow(row)
                 output.flush()
-            states = " | ".join(f"CPU {c}: {readings[c].temperature:.1f} C {row[f'cpu{c}_state']}" for c in cpus)
+            if on_sample:
+                if moved:
+                    source, destination = owner, observed
+                    move_time = elapsed
+                    publish("move", observed, temps, handoff_us=controller.last_handoff_us)
+                elif first_move is not None:
+                    publish("feedback", observed, temps, delay=elapsed - move_time)
+                else:
+                    publish("hold", observed, temps, reason=reason)
+            states = " | ".join(f"CPU {c}: {readings[c].temperature:.1f} C {row[f'cpu{c}_state']}" for c in channels)
             print(f"Cycle {cycle:02} | {states} | {row['plan']} | {row['action']} {owner}->{observed} | {reason}",
                   flush=True)
             if moved:
@@ -100,10 +124,10 @@ def run(hardware, cpus, hot_c, cycles, output=None):
                       f"pair peak reduction {row['projected_pair_peak_reduction_C']:.2f} C | "
                       f"estimated source power reduction {row['estimated_source_power_reduction_W']:.2f} W", flush=True)
             owner = observed
-            if first_move is not None and cycle > first_move:
+            if not full_window and first_move is not None and cycle > first_move:
                 peak_after_move = max(r.temperature for r in readings.values())
                 print(f"Verified feedback: cycle {first_move} moved the worker. On the next decision "
-                      f"the measured pair peak changed from {peak_before_move:.1f} to {peak_after_move:.1f} C "
+                      f"the measured candidate peak changed from {peak_before_move:.1f} to {peak_after_move:.1f} C "
                       f"({peak_after_move - peak_before_move:+.1f} C).")
                 return 0
             if moved:
@@ -111,6 +135,9 @@ def run(hardware, cpus, hot_c, cycles, output=None):
                 peak_before_move = max(r.temperature for r in readings.values())
             previous = hardware.sample(len(physical)) if moved else frame
             time.sleep(max(0, 1.1 - (time.monotonic() - tick)))
+    if full_window:
+        print(f"Finished {cycles} intervals with {decisions} valid decisions. Original worker affinity restored.")
+        return 0 if decisions else 2
     if first_move is not None:
         print("Placement confirmed. Windows utilization was unavailable for the follow-up decision.")
     else:
@@ -120,16 +147,18 @@ def run(hardware, cpus, hot_c, cycles, output=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cpus", type=int, nargs=2, metavar=("SOURCE", "DESTINATION"))
+    parser.add_argument("--cpus", type=int, nargs=2, metavar=("SOURCE", "DESTINATION"),
+                        help="Restrict the live run to two same-class physical cores.")
     parser.add_argument("--hot-c", type=float, default=70, help="Measured HOT threshold in Celsius (default 70).")
     parser.add_argument("--cycles", type=int, default=24, help="Maximum cycles to await the first move (1-60).")
     parser.add_argument("--csv", type=Path, help="Create a new CSV of scheduler decisions after calibration.")
+    parser.add_argument("--full-window", action="store_true", help="Continue observing after a move for forecast scoring.")
     args = parser.parse_args()
     if not 1 <= args.cycles <= 60:
         parser.error("Choose 1 to 60 cycles.")
     try:
         with (args.csv.open("x", encoding="utf-8", newline="") if args.csv else nullcontext()) as output:
-            return run(WindowsHardware(), args.cpus, args.hot_c, args.cycles, output)
+            return run(WindowsHardware(), args.cpus, args.hot_c, args.cycles, output, full_window=args.full_window)
     except (ValueError, OSError, RuntimeError) as error:
         print(f"Live scheduling stopped: {error}", file=sys.stderr)
         return 1

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from examples.multicore_migration_demo import heating_scenario, migration_scenario
 from src.hardware.host import available_cpu_count
-from src.hardware.linux import LinuxWorker, cpu_counters, sensor_pair, temperatures, utilization
+from src.hardware.linux import LinuxWorker, cpu_counters, sensor_cores, temperatures, utilization
 
 
 class TestLaptopPortability(unittest.TestCase):
@@ -58,20 +58,20 @@ class TestLaptopPortability(unittest.TestCase):
             hwmon = root / "class/hwmon/hwmon3"
             hwmon.mkdir(parents=True)
             (hwmon / "name").write_text("coretemp")
-            for index, label in [(1, "Package id 1"), (2, "Core 7"), (5, "Core 3")]:
+            for index, label in [(1, "Package id 1"), (2, "Core 7"), (5, "Core 3"), (8, "Core 11")]:
                 (hwmon / f"temp{index}_label").write_text(label)
                 (hwmon / f"temp{index}_input").write_text(str(40000 + index * 1000))
-            for cpu, core in [(2, 3), (4, 3), (6, 7)]:
+            for cpu, core in [(2, 3), (4, 3), (6, 7), (9, 11)]:
                 topology = root / f"devices/system/cpu/cpu{cpu}/topology"
                 topology.mkdir(parents=True)
                 (topology / "core_id").write_text(str(core))
                 (topology / "physical_package_id").write_text("1")
-            self.assertEqual(temperatures(sensor_pair({2, 4, 6}, root)), {2: 45, 6: 42})
+            self.assertEqual(temperatures(sensor_cores({2, 4, 6, 9}, root)), {2: 45, 6: 42, 9: 48})
             with self.assertRaisesRegex(ValueError, "two eligible"):
-                sensor_pair({2, 4}, root)
+                sensor_cores({2, 4}, root)
             (hwmon / "temp2_label").unlink()
             with self.assertRaisesRegex(ValueError, "coretemp"):
-                sensor_pair({2, 4, 6}, root)
+                sensor_cores({2, 4, 6}, root)
 
     def test_linux_counter_interval_and_guest_exclusion(self):
         with TemporaryDirectory() as directory:

@@ -55,6 +55,25 @@ Temperature depends on background activity, cooling, and polling time. Use the t
 
 ## Verify an automatic move and the next scheduler decision
 
+### Watch the live demo in a floating monitor
+
+In the portable Windows app, open the tray icon and click **Run handoff demo**.
+The panel calibrates two same-class cores, then runs the guarded hash worker with
+a 57 °C demonstration threshold. Orange marks the source row and teal marks
+the destination when the thread arrives. The card distinguishes calibration,
+confirmed placement, and the next measured sample. It keeps the final decision
+visible after the demo ends. Closing the panel ends its worker.
+
+Leave Core Temp running. From the repository root, run these commands in PowerShell. The small always-on-top window opens in the upper-left corner. It shows each sensor channel's temperature, load and clock speed, highlights the hottest reading, and displays package power when available.
+
+```powershell
+$trace = Join-Path $env:TEMP ("thermoshift-panel-" + (Get-Date -Format yyyyMMdd-HHmmss) + ".csv")
+Start-Process pythonw -ArgumentList "-B -m examples.live_temperature_panel --csv `"$trace`""
+python -B -m examples.live_scheduler_demo --cpus 4 10 --hot-c 70 --csv $trace
+```
+
+The CPU pair above is for the i7-13620H. Select a pair on distinct eligible same-class physical cores for another machine. Use the printed calibration mapping to match Windows CPU numbers to the panel's Core Temp channel numbers. The panel refreshes once per second and keeps the last confirmed scheduler handoff visible until you close it.
+
 Leave Core Temp running with absolute temperatures and a polling interval of at most 1,000 ms. From the repository root on the i7-13620H, run:
 
 ```powershell
@@ -80,6 +99,8 @@ Exit code 0 means an automatic move and its next decision were verified. Code 2 
 In the [recorded automatic run](../examples/traces/windows-i7-13620h-live-scheduler.csv), cycle 2 moved thread 20020 from CPU 4 (57.5 °C) to CPU 2 (50.5 °C). In cycle 3, CPU 4 read 52.5 °C and CPU 2 read 56.5 °C. The worker stayed on CPU 2. Its Day 5 thermal state was HOT as its temperature rose, while its measured temperature remained below the configured 57 °C migration threshold. The recorded run demonstrates the feedback mechanism; sustained cooling and throughput gains require matched hardware comparisons.
 
 ## Compare against normal Windows scheduling
+
+Use `--compare-all-cores` in the benchmark to compare the guarded two-core and all-core policies directly. Both arms begin on the same logical CPU, use the same guard thresholds and read the same counters. The benchmark matches starting temperatures across all calibrated channels. The live launcher uses all calibrated cores by default. To run the original two-core experiment directly, pass `--cpus SOURCE DESTINATION` to `examples.live_scheduler_demo`.
 
 To benchmark the same guarded policy used in the live demo, use this command with Core Temp running. It checks for a changed sensor frame at hashing checkpoints once at least 250 ms has elapsed since the last decision. The provider's refresh rate and the workload checkpoint spacing determine when a decision can actually run.
 

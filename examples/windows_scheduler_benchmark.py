@@ -10,7 +10,8 @@ from pathlib import Path
 from statistics import mean, median
 
 from examples.hardware_migration_demo import run as verify_mapping
-from examples.windows_cpu_topology import verification_pairs
+from examples.windows_cpu_topology import calibrated_cpus, verification_pairs
+from src.analysis.performance_report import paired_differences
 from src.hardware.cooler_core_hints import CoolerCoreHints
 from src.hardware.live_scheduler import LiveWorkerScheduler
 from src.hardware.windows import InvalidCounterInterval, WindowsHardware, core_temp_channels, logical_cpu_loads, select_pair
@@ -46,8 +47,9 @@ def settle(hardware, count, target, channels=()):
         time.sleep(1)
 
 
-def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology=None, guarded_handoff=False):
-    active = mode == "ThermoShift"
+def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology=None, guarded_handoff=False,
+          all_core_channels=None):
+    active = mode != "Windows"
     use_hints = active and hint_topology is not None
     decision_interval = .25 if guarded_handoff else 1.05
     controller = LiveWorkerScheduler(hot_c, guarded_handoff=guarded_handoff) if active and not use_hints else None
@@ -58,8 +60,16 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
     # Open and prime the same utilization counters in both arms, outside the timed work.
     monitored_cpus = tuple(p.logical for p in hint_topology[0]) if hint_topology else cpus
     counter_options = {"omit_invalid": True} if hint_topology else {}
+    candidates = dict(zip(cpus, channels))
+    start_channels = channels
+    if all_core_channels is not None:
+        monitored_cpus = tuple(all_core_channels)
+        counter_options = {"omit_invalid": True}
+        start_channels = tuple(all_core_channels.values())
+        if mode == "All-core":
+            candidates = all_core_channels
     with logical_cpu_loads(monitored_cpus, **counter_options) as read_loads:
-        previous = settle(hardware, count, target, channels)
+        previous = settle(hardware, count, target, start_channels)
         initial_temperatures = previous[0]
         initial_peak = max(initial_temperatures)
         start = time.perf_counter()
@@ -101,8 +111,11 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
                         except InvalidCounterInterval as error:
                             loads = None
                             action, reason = "SKIP", str(error)
-                        if controller and loads is not None:
-                            readings = {c: CoreTelemetry(temps[ch], loads[c], None) for c, ch in zip(cpus, channels)}
+                        if controller and loads is not None and owner not in loads:
+                            action, reason = "SKIP", "Worker CPU utilization unavailable"
+                        elif controller and loads is not None:
+                            readings = {cpu: CoreTelemetry(temps[ch], loads.get(cpu), None)
+                                        for cpu, ch in candidates.items()}
                             plan, reason = controller.decide(now - start, readings, owner, demand, hardware)
                             handoff_us = controller.last_handoff_us
                             decision_to_placement_us = controller.last_decision_to_placement_us
@@ -129,19 +142,6 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
                 bytes_hashed=BURSTS * BLOCKS_PER_BURST * len(CHUNK), sha256=digest.hexdigest()), samples
 
 
-def paired_differences(results):
-    pairs = {}
-    for row in results:
-        pairs.setdefault(row["pair"], {})[row["mode"]] = row
-    differences = []
-    for modes in pairs.values():
-        win, shift = modes["Windows"], modes["ThermoShift"]
-        if (win["sha256"], win["bytes_hashed"]) != (shift["sha256"], shift["bytes_hashed"]):
-            raise ValueError("Work differed within a pair.")
-        differences.append((shift["peak_C"] - win["peak_C"], 100 * (shift["elapsed_s"] / win["elapsed_s"] - 1)))
-    return differences
-
-
 def run(args):
     hardware = WindowsHardware()
     topology = hardware.processors()
@@ -149,8 +149,14 @@ def run(args):
     cpus = tuple(p.logical for p in pair)
     mapping = core_temp_channels(topology)
     channels = tuple(mapping[p.physical] for p in pair)
-    if verify_mapping(hardware, cpus, None) and verify_mapping(hardware, cpus[::-1], None):
-        raise RuntimeError("Sensor mapping inconclusive. No timed trials started.")
+    all_core_channels = calibrated_cpus(hardware, topology, pair, all_cores=args.compare_all_cores)
+    modes = ("Windows", "ThermoShift")
+    if args.compare_all_cores:
+        if len(all_core_channels) <= len(cpus):
+            raise ValueError("At least three calibrated physical cores are needed for this comparison.")
+        modes = ("Two-core", "All-core")
+    else:
+        all_core_channels = None
     hint_topology = None
     if args.cooler_core_hints:
         verified = {p.physical for p in pair}
@@ -162,31 +168,35 @@ def run(args):
                 verified.update(physical)
         hint_topology = (tuple(p for p in topology if p.physical in verified), mapping)
         print(f"Verified physical cores for hints: {sorted(verified)}", flush=True)
+    options = dict(hint_topology=hint_topology, guarded_handoff=args.guarded_handoff or args.compare_all_cores,
+                   all_core_channels=all_core_channels)
     args.output.mkdir(parents=True, exist_ok=False)
     results = []
     with (args.output / "trials.csv").open("x", newline="", encoding="utf-8") as summary, (
         args.output / "samples.csv"
     ).open("x", newline="", encoding="utf-8") as raw, (args.output / "rejected.txt").open("x", encoding="utf-8") as rejected:
         for index in range(args.pairs):
-            modes = ("Windows", "ThermoShift") if index % 2 == 0 else ("ThermoShift", "Windows")
+            order = modes if index % 2 == 0 else modes[::-1]
             for attempt in range(1, 4):
-                first = trial(hardware, cpus, channels, len(mapping), modes[0], args.hot_c, None,
-                              hint_topology=hint_topology, guarded_handoff=args.guarded_handoff)
+                first = trial(hardware, cpus, channels, len(mapping), order[0], args.hot_c, None, **options)
                 target = tuple(first[0][f"start_channel_{i}_C"] for i in range(len(mapping)))
                 try:
-                    second = trial(hardware, cpus, channels, len(mapping), modes[1], args.hot_c, target,
-                                   hint_topology=hint_topology, guarded_handoff=args.guarded_handoff)
+                    second = trial(hardware, cpus, channels, len(mapping), order[1], args.hot_c, target, **options)
                 except StartTemperatureMismatch as error:
-                    line = f"Pair {index + 1}, attempt {attempt}, {modes[0]} completed, {modes[1]} never started. {error}"
+                    line = f"Pair {index + 1}, attempt {attempt}, {order[0]} completed, {order[1]} never started. {error}"
                     print(line, flush=True)
                     print(line, file=rejected, flush=True)
                 else:
                     break
             else:
                 raise RuntimeError(f"Pair {index + 1} could not be started at matching temperatures.")
-            for position, (mode, (metrics, samples)) in enumerate(zip(modes, (first, second)), 1):
+            for position, (mode, (metrics, samples)) in enumerate(zip(order, (first, second)), 1):
                 key = dict(pair=index + 1, position=position, mode=mode)
-                row = dict(**key, **metrics)
+                eligible_channels = all_core_channels if mode == "All-core" else dict(zip(cpus, channels))
+                row = dict(**key, **metrics, hot_c=args.hot_c, source_cpu=cpus[0], destination_cpu=cpus[1],
+                           source_channel=channels[0], destination_channel=channels[1],
+                           candidate_channels=" ".join(f"{cpu}={ch}" for cpu, ch in eligible_channels.items()),
+                           policy="hints" if args.cooler_core_hints else "guarded" if options["guarded_handoff"] else "direct")
                 if not results:
                     trials_writer = csv.DictWriter(summary, fieldnames=row)
                     samples_writer = csv.DictWriter(raw, fieldnames=[*key, *samples[0]])
@@ -200,7 +210,7 @@ def run(args):
                 print(f"Pair {index+1} {mode}: start {metrics['start_peak_C']:.1f} C, peak {metrics['peak_C']:.1f} C, "
                       f"{metrics['elapsed_s']:.3f} s, moves {metrics['moves']}", flush=True)
     delta_t, delta_time = zip(*paired_differences(results))
-    print(f"ThermoShift minus Windows: mean peak change {mean(delta_t):+.2f} C; "
+    print(f"{modes[1]} minus {modes[0]}: mean peak change {mean(delta_t):+.2f} C; "
           f"median paired runtime change {median(delta_time):+.2f}%.")
 
 
@@ -214,6 +224,7 @@ if __name__ == "__main__":
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--cooler-core-hints", action="store_true", help="Test same-class Windows hints across verified cores.")
     policy.add_argument("--guarded-handoff", action="store_true", help="Test earlier direct moves with extra destination headroom.")
+    policy.add_argument("--compare-all-cores", action="store_true", help="Compare all calibrated cores with the guarded two-core policy.")
     args = parser.parse_args()
     if args.pairs < 2 or args.pairs % 2:
         parser.error("Choose a positive even number of pairs for balanced run order.")
