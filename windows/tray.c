@@ -54,7 +54,7 @@ static DWORD WINAPI monitor(void *arg) {
             } else if (eligible && now>=retry) {
                 int from=-1,to=-1;
                 schedule_hotspot(&next.sample,&history,&placement,eligible,quit,next.status,180,&from,&to);
-                retry=GetTickCount64()+RETRY_MS;
+                retry=GetTickCount64()+(placement.active ? RETRY_MS : RECHECK_MS);
                 if (from>=0) {
                     SYSTEMTIME t; GetLocalTime(&t);
                     next.source=from; next.destination=to;

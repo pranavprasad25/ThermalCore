@@ -11,8 +11,9 @@ ThermalCore for Windows x64
 ThermalCore samples temperatures in the background while you are signed in
 and your PC is awake. It samples every 2 seconds, switching to 1 second during a
 hot streak. For seven seconds, the source must exceed 85 C at 45% load or more,
-or exceed 80 C at 70% load or more with a clock at least 20% faster than an
-eligible receiver. Missing clock data disables the earlier trigger.
+or exceed 80 C at 70% load (45% on SMT cores) with a clock at least 20%
+faster than a same-class peer. The chosen receiver must meet the same clock
+gap for an early move. Missing clock data disables the earlier trigger.
 The tray identifies one busy thread on the hottest eligible source. Its
 same-class receiver must be below 80 C, at least 6 C cooler, at most 40%
 loaded and at least 25 percentage points less loaded. The panel shows a
