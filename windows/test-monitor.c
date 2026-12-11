@@ -35,6 +35,7 @@ int main(int argc,char **argv) {
     policy_test();
     Sample s; wchar_t msg[180]={0};
     read_sample(&s,msg,180);
+    wprintf(L"Topology reports %d physical cores. Initial status: %ls\n",s.cores,msg);
     int from=-1,to=-1;
     for (int i=0;i<LANES && from<0;i++) {
         if (!s.lane[i].available) continue;
