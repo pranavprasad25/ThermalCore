@@ -7,18 +7,20 @@ $build = Join-Path $outputRoot 'build'
 New-Item -ItemType Directory -Path $package,$build | Out-Null
 Push-Location $PSScriptRoot
 try {
+    if ((& gcc -dumpmachine) -notmatch 'x86_64') { throw 'An x64 MinGW-w64 compiler is required.' }
     $resource = Join-Path $build 'icon.o'
     & windres thermalcore.rc -o $resource
-    if ($LASTEXITCODE) { throw "Icon compilation failed." }
-    & gcc -std=c11 -Os -Wall -Wextra -mwindows -s tray.c $resource -o (Join-Path $package 'ThermalCore.exe')
-    if ($LASTEXITCODE) { throw "Tray launcher compilation failed." }
-    $root = (Resolve-Path '..').Path
-    $ico = Join-Path $PSScriptRoot 'thermalcore.ico'
-    python -m PyInstaller --noconfirm --onedir --windowed --name ThermalCorePanel --noupx --paths $root --paths (Join-Path $root 'src') --exclude-module matplotlib --exclude-module numpy --icon $ico --add-data "${ico}:." --workpath $build --specpath $build --distpath (Join-Path $build 'dist') (Join-Path $root 'examples/live_temperature_panel.py')
-    if ($LASTEXITCODE) { throw "Monitor build failed." }
-    Move-Item -LiteralPath (Join-Path $build 'dist/ThermalCorePanel') -Destination (Join-Path $package 'monitor')
+    if ($LASTEXITCODE) { throw 'Icon compilation failed.' }
+    $flags = @('-std=c11','-Os','-Wall','-Wextra','-Werror','-static','-s')
+    & gcc @flags -mwindows tray.c sensors.c scheduler.c client.c $resource -lshell32 -ladvapi32 -lgdi32 -o (Join-Path $build 'ThermalCore.exe')
+    if ($LASTEXITCODE) { throw 'Tray compilation failed.' }
+    & gcc @flags broker.c -lole32 -ladvapi32 -o (Join-Path $build 'ThermalCoreTrace.exe')
+    if ($LASTEXITCODE) { throw 'Trace service compilation failed.' }
+    & wix build package.wxs -arch x64 -d "Bin=$build" -intermediateFolder $build -pdbtype none -o (Join-Path $package 'ThermalCore.msi')
+    if ($LASTEXITCODE) { throw 'MSI packaging failed.' }
+    Copy-Item -LiteralPath 'Setup.cmd' -Destination $package
     Copy-Item -LiteralPath 'monitor-readme.txt' -Destination (Join-Path $package 'Read me.txt')
-    Compress-Archive -LiteralPath $package -DestinationPath (Join-Path $outputRoot 'ThermalCore-Windows.zip')
+    Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $outputRoot 'ThermalCore-Windows.zip')
 } finally {
     Pop-Location
 }

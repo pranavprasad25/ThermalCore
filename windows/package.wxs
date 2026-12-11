@@ -1,0 +1,20 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="ThermalCore" Manufacturer="ThermalCore" Version="2.0.0" UpgradeCode="18C76108-DDF3-4F25-8B6C-E8132B8195C7" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer ThermalCore version is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLDIR" Name="ThermalCore">
+        <Component Id="Tray" Guid="90253BEF-0B50-405E-ACDE-C298C90667B0">
+          <File Id="TrayExe" Source="$(var.Bin)/ThermalCore.exe" KeyPath="yes" />
+          <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="ThermalCore" Type="string" Value="&quot;[#TrayExe]&quot;" />
+        </Component>
+        <Component Id="Broker" Guid="85ABD9A6-2571-45EB-8880-4871385474D2">
+          <File Id="BrokerExe" Source="$(var.Bin)/ThermalCoreTrace.exe" KeyPath="yes" />
+          <ServiceInstall Id="TraceInstall" Name="ThermalCoreTrace" DisplayName="ThermalCore scheduler observations" Description="Supplies short Windows scheduler samples to the signed-in user's ThermalCore monitor." Type="ownProcess" Start="auto" ErrorControl="normal" />
+          <ServiceControl Id="TraceControl" Name="ThermalCoreTrace" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Monitor" Title="ThermalCore"><ComponentRef Id="Tray" /><ComponentRef Id="Broker" /></Feature>
+  </Package>
+</Wix>
