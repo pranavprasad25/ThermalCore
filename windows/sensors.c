@@ -10,6 +10,7 @@ typedef struct {
     BYTE fahrenheit, delta, tdp, power;
     DWORD version;
 } CoreTemp;
+typedef struct { CoreTemp base; DWORD tdp[128]; float watts[128], ratio[256]; } Extended;
 #pragma pack(pop)
 
 static BOOL topology(Sample *s) {
@@ -51,11 +52,19 @@ BOOL read_sample(Sample *s, wchar_t *status, size_t capacity) {
     CoreTemp data;
     BOOL copied = FALSE;
     if (mapping) {
-        void *view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, sizeof(data));
-        if (view) {
-            memcpy(&data, view, sizeof(data));
-            UnmapViewOfFile(view);
-            copied = TRUE;
+        const Extended *extended=MapViewOfFile(mapping,FILE_MAP_READ,0,0,sizeof(Extended));
+        if (extended) {
+            data=extended->base;
+            if (data.power && isfinite(extended->watts[0]) && extended->watts[0]>=0)
+                s->watts=extended->watts[0];
+            for (int i=0;i<s->cores;i++) {
+                float mhz=data.fsb*extended->ratio[i];
+                if (isfinite(mhz) && mhz>0 && mhz<10000) s->mhz[i]=mhz;
+            }
+            UnmapViewOfFile(extended); copied=TRUE;
+        } else {
+            void *view=MapViewOfFile(mapping,FILE_MAP_READ,0,0,sizeof(data));
+            if (view) { memcpy(&data,view,sizeof(data)); UnmapViewOfFile(view); copied=TRUE; }
         }
         CloseHandle(mapping);
     }

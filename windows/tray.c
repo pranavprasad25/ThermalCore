@@ -61,9 +61,9 @@ static void layout(HWND w,BOOL show) {
     RECT area;
     SystemParametersInfoW(SPI_GETWORKAREA,0,&area,0);
     EnterCriticalSection(&lock); int cores=live.sample.cores; LeaveCriticalSection(&lock);
-    int cols=cores>12 ? 4 : 2;
+    int cols=cores>16 ? 3 : cores>10 ? 2 : 1;
     int rows=(cores+cols-1)/cols;
-    int width=min(area.right-area.left-16,cols==4 ? 540 : 390);
+    int width=min(area.right-area.left-16,max(390,cols*225));
     int height=min(area.bottom-area.top-16,178+rows*23);
     SetWindowPos(w,HWND_TOPMOST,area.right-width-8,area.top+8,width,height,SWP_NOACTIVATE|(show?SWP_SHOWWINDOW:0));
     if (show) SetForegroundWindow(w);
@@ -84,10 +84,20 @@ static void paint(HWND w) {
     line(dc,12,7,r.right-10,22,L"ThermalCore  |  Background monitor",RGB(29,57,45),DT_SINGLELINE);
     SelectObject(dc,font);
     line(dc,12,34,r.right-10,40,v.status,RGB(50,65,58),DT_WORDBREAK);
-    int cols=v.sample.cores>12 ? 4 : 2, rows=(v.sample.cores+cols-1)/cols;
+    int cols=v.sample.cores>16 ? 3 : v.sample.cores>10 ? 2 : 1, rows=(v.sample.cores+cols-1)/cols;
+    if (v.valid && v.sample.watts>0) {
+        wchar_t power[40]; swprintf(power,40,L"%.1f W",v.sample.watts);
+        line(dc,12,10,r.right-12,19,power,RGB(65,85,69),DT_RIGHT|DT_SINGLELINE);
+    }
     for (int i=0;i<v.sample.cores;i++) {
         wchar_t value[64];
-        if (v.valid) swprintf(value,64,L"Core %d    %.1f °C",i,v.sample.temp[i]);
+        if (v.valid) {
+            swprintf(value,64,L"#%d   %.1f °C   %lu%%",i,v.sample.temp[i],v.sample.load[i]);
+            if (v.sample.mhz[i]>0) {
+                size_t n=wcslen(value);
+                swprintf(value+n,64-n,L"   %.2f GHz",v.sample.mhz[i]/1000);
+            }
+        }
         else swprintf(value,64,L"Core %d    —",i);
         COLORREF color=v.valid && i==v.destination ? RGB(0,108,91) :
             v.valid && (i==v.source || v.sample.temp[i]>=HOT_C) ? RGB(165,65,13) : RGB(45,58,52);
