@@ -204,6 +204,17 @@ def _decode_cpu_sets(data, mask):
     return processors
 
 
+class _SystemPowerStatus(ct.Structure):
+    _fields_ = [
+        ("ac_line_status", ct.c_ubyte),
+        ("battery_flag", ct.c_ubyte),
+        ("battery_life_percent", ct.c_ubyte),
+        ("system_status_flag", ct.c_ubyte),
+        ("battery_life_time", ct.c_uint32),
+        ("battery_full_life_time", ct.c_uint32),
+    ]
+
+
 class WindowsHardware:
     def __init__(self):
         if sys.platform != "win32" or ct.sizeof(ct.c_void_p) != 8:
@@ -217,6 +228,7 @@ class WindowsHardware:
             "GetCurrentProcess": (wt.HANDLE, []),
             "GetCurrentThread": (wt.HANDLE, []),
             "GetCurrentProcessorNumber": (wt.DWORD, []),
+            "GetSystemPowerStatus": (wt.BOOL, [ct.POINTER(_SystemPowerStatus)]),
             "SetThreadIdealProcessor": (wt.DWORD, [wt.HANDLE, wt.DWORD]),
             "GetProcessAffinityMask": (wt.BOOL, [wt.HANDLE, size_ptr, size_ptr]),
             "SetThreadAffinityMask": (size, [wt.HANDLE, size]),
@@ -250,6 +262,12 @@ class WindowsHardware:
     def running_cpu(self):
         return self.kernel.GetCurrentProcessorNumber()
 
+    def on_ac_power(self):
+        status = _SystemPowerStatus()
+        if not self.kernel.GetSystemPowerStatus(ct.byref(status)):
+            raise ct.WinError(ct.get_last_error())
+        return status.ac_line_status == 1
+
     def _set_ideal_cpu(self, cpu):
         previous = self.kernel.SetThreadIdealProcessor(self.kernel.GetCurrentThread(), cpu)
         if previous == 0xffffffff:
@@ -276,9 +294,10 @@ class WindowsHardware:
 
     @contextmanager
     def pinned(self, logical_cpu):
+        """Pin the worker and provide an early return to its original affinity."""
         original = self.move_to(logical_cpu)
         try:
-            yield
+            yield lambda: self._set_mask(original)
         finally:
             self._set_mask(original)
 

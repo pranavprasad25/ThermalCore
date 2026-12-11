@@ -55,6 +55,11 @@ def trial_report(rows, *, modes=None):
     print(f"{len(peaks)} equal-work pairs | cooler/tied/hotter {cooler}/{tied}/{len(peaks)-cooler-tied}")
     print(f"Paired peak change: mean {mean(peaks):+.2f} C, median {median(peaks):+.2f} C, "
           f"range [{min(peaks):+.2f}, {max(peaks):+.2f}] C")
+    if all(row.get("start_peak_C") not in (None, "") for row in rows):
+        starts = [number(candidate, "start_peak_C") - number(baseline, "start_peak_C")
+                  for baseline, candidate in matched_pairs(rows, modes=modes)]
+        print(f"Mean starting peak change: {mean(starts):+.2f} C; "
+              f"mean change in rise above start: {mean(peak - start for peak, start in zip(peaks, starts)):+.2f} C")
     print(f"Paired runtime change: median {median(runtimes):+.2f}%, "
           f"range [{min(runtimes):+.2f}, {max(runtimes):+.2f}]%")
     both = sum(t < 0 and r <= 0 for t, r in differences)
@@ -71,6 +76,10 @@ def trial_report(rows, *, modes=None):
                 raise ValueError("Move counts must be nonnegative.")
             print(f"Recorded placements: {sum(counts)} over {duration:.3f} s = {60*sum(counts)/duration:.2f}/min; "
                   f"{counts.count(0)}/{len(arm)} trials with zero placements (hint trials count observed arrivals).")
+            fallbacks = [number(row, "fallback_at_s") for row in arm if row.get("fallback_at_s") not in (None, "")]
+            if fallbacks:
+                print(f"Windows affinity fallback in {len(fallbacks)}/{len(arm)} trials "
+                      f"({fallbacks.count(0)} started unpinned).")
 
 
 def sample_report(trials, samples):

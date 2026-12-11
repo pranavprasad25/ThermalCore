@@ -159,3 +159,41 @@ The laptop stayed on battery with Windows Balanced. Windows and the hint arm sta
 | Estimated CPU package energy | 103.45 J | 105.55 J | 101.06 J |
 
 The candidate issued 18 hints. Six arrivals were observed, nine hints expired and three reached trial end unresolved. The mean hottest sampled temperature was 0.83 °C lower than current all-core and 0.50 °C higher than Windows. Median paired runtime increased 0.85% versus current all-core and 0.10% versus Windows. Neither candidate reached the combined cooling and runtime target in this workload on battery. [Trials](../examples/traces/windows-i7-13620h-adaptive-hints/trials.csv) · [Samples](../examples/traces/windows-i7-13620h-adaptive-hints/samples.csv) · [Rejected start](../examples/traces/windows-i7-13620h-adaptive-hints/rejected.txt)
+
+## Heavier AC workload
+
+Each arm hashes 32 GiB in 32 bursts with 100 ms of rest between bursts. The older battery comparison hashed 16 GiB with 300 ms rests. The AC test aborts the current block if Windows reports offline or unknown power at a timed checkpoint. All arms use the same hashing, rest time and telemetry. The main outcomes are the sampled whole-chip peak and matched runtime. The time-weighted hottest-core temperature and sampled package energy give additional context.
+
+The exploratory pilot uses a forward order and its reverse. The throughput-profiled candidate uses each core's measured hash rate from successful sensor calibration. It can use cores whose median throughput is at least 97% of the fastest observed. It starts on the coolest of these cores, requires 6 °C of projected destination headroom, waits two seconds between moves and waits four seconds before revisiting a departed core. Hash rates, shortlist membership and the actual starting CPU are recorded. Reusing calibration avoids adding a profiling workload. The timed trials measure whether these choices preserve throughput as the chip warms.
+
+```powershell
+python -B -m examples.windows_scheduler_benchmark --compare-optimized --require-ac --bursts 32 --pause-seconds 0.1 --cpus 0 2 --hot-c 70 --pairs 2 --pilot --output new-ac-pilot
+python -B -m examples.windows_scheduler_benchmark --compare-profiled --require-ac --match-chip-start --cooldown-seconds 15 --bursts 32 --pause-seconds 0.1 --cpus 0 2 --hot-c 70 --pairs 6 --output new-ac-profiled
+python -B thermoshift.py stats new-ac-profiled/trials.csv --samples new-ac-profiled/samples.csv
+```
+
+The confirmation run uses a 15-second minimum cooldown. It matches both the maximum and mean of the starting core temperatures within 3 °C across all arms in a block. Individual core temperatures can differ. The report shows each arm's starting peak and its rise above that value alongside the measured peaks.
+
+The strict per-core pilot completed one valid block before being stopped after repeated start mismatches. Windows peaked at 92.5 °C in 19.641 s, current all-core at 90.5 °C in 19.687 s and adaptive direct placement at 94.5 °C in 20.001 s. The adaptive arm made 12 moves and started 3 °C warmer than Windows. [Pilot trials](../examples/traces/windows-i7-13620h-ac-heavy-pilot/trials.csv) · [Rejected starts](../examples/traces/windows-i7-13620h-ac-heavy-pilot/rejected.txt)
+
+The profile calibrated all ten physical cores and selected logical CPUs 7 and 8. All 18 accepted trials ran on AC with Windows Balanced. Every arm hashed the same 32 GiB and produced the same checksum.
+
+| Measure | Windows | Current all-core | Throughput-profiled |
+|---|---:|---:|---:|
+| Mean sampled whole-chip peak | 88.50 °C | 89.17 °C | 92.00 °C |
+| Mean time-weighted hottest core | 80.99 °C | 83.19 °C | 85.53 °C |
+| Mean elapsed time | 20.009 s | 21.047 s | 20.723 s |
+| Estimated CPU package energy | 455.07 J | 490.77 J | 498.97 J |
+| Confirmed scheduler moves | — | 13 | 18 |
+
+The profiled candidate averaged 3.50 °C hotter than Windows and 2.83 °C hotter than current all-core. It was cooler than Windows in two blocks, tied in two and hotter in two. Its median paired runtime was 0.51% shorter than Windows, while the mean took 0.714 s longer. Runtime differences versus Windows ranged from 2.40% faster to 23.21% slower. The slowest block started near 90 °C and made zero moves. Initial throughput screening did not protect the hot worker from a slow placement once the chip warmed up. [Trials](../examples/traces/windows-i7-13620h-ac-heavy-profiled/trials.csv) · [Samples](../examples/traces/windows-i7-13620h-ac-heavy-profiled/samples.csv) · [Core throughput calibration](../examples/traces/windows-i7-13620h-ac-heavy-profiled/core-profile.csv)
+
+### Throughput fallback
+
+The fallback variant expands the pool to cores within 5% of the fastest observed throughput. It starts with normal affinity when the chip peak is at least 15 °C above HOT (85 °C at the benchmark's 70 °C setting). Otherwise it can pin and move within the profiled candidates. It restores the original affinity for the rest of the trial if a checkpoint reaches that temperature or two consecutive bursts run below 90% of the best median calibration rate. It does the same amount of hashing and adds no rest. A release cannot undo heat or delay already incurred.
+
+```powershell
+python -B -m examples.windows_scheduler_benchmark --compare-profiled-fallback --require-ac --match-chip-start --cooldown-seconds 15 --bursts 32 --pause-seconds 0.1 --cpus 0 2 --hot-c 70 --pairs 2 --pilot --output new-ac-fallback
+```
+
+The first fallback attempt stopped when Windows reported battery power. It completed no matched block, so it supplies no measured comparison for this variant. The software tests exercise both hot-start bypass and release after two slow bursts.

@@ -8,6 +8,87 @@ from src.hardware.windows import CoreTempTelemetry, Processor
 
 
 class TestWindowsSchedulerBenchmark(unittest.TestCase):
+    def test_required_ac_disconnect_aborts_before_recording_checkpoint(self):
+        hardware = Mock()
+        hardware.on_ac_power.side_effect = [True, False]
+        with patch.object(bench, "BLOCKS_PER_BURST", 4), \
+                patch.object(bench, "CHUNK", b"test"), \
+                patch.object(bench, "logical_cpu_loads", return_value=nullcontext(Mock())), \
+                patch.object(bench, "settle", return_value=((45., 46.), (0, 0))):
+            with self.assertRaisesRegex(RuntimeError, "AC power is required"):
+                bench.trial(hardware, (0, 2), (0, 1), 2, "Windows", 70, None, bursts=2, require_ac=True)
+        hardware.sample_telemetry.assert_not_called()
+
+    def test_throughput_filter_keeps_only_cores_close_to_fastest(self):
+        channels = {0: 0, 2: 1, 4: 2}
+        rates = {0: (100, 100), 2: (96, 98), 4: (90, 91)}
+        self.assertEqual(bench.comparable_channels(channels, rates), {0: 0, 2: 1})
+
+    def test_custom_bursts_and_rest_use_exact_work(self):
+        hardware = Mock()
+        hardware.sample_telemetry.return_value = CoreTempTelemetry((60., 65.), (10, 20), (2000., 1600.), 10.)
+        with patch.object(bench, "BLOCKS_PER_BURST", 4), patch.object(bench, "CHUNK", b"test"), \
+                patch.object(bench, "logical_cpu_loads", return_value=nullcontext(Mock())), \
+                patch.object(bench, "settle", return_value=((45., 46.), (0, 0))), \
+                patch.object(bench.time, "sleep") as rest:
+            metrics, samples = bench.trial(hardware, (0, 2), (0, 1), 2, "Windows", 70, None,
+                                          bursts=3, pause_seconds=.10)
+        self.assertEqual(metrics["bytes_hashed"], 48)
+        self.assertEqual(metrics["sha256"], hashlib.sha256(b"test" * 12).hexdigest())
+        self.assertEqual(len(samples), 12)
+        self.assertEqual([call.args for call in rest.call_args_list], [(.10,), (.10,)])
+
+    def test_profiled_trial_starts_on_coolest_core_in_throughput_shortlist(self):
+        hardware = Mock()
+        hardware.pinned.return_value = nullcontext()
+        hardware.running_cpu.return_value = 4
+        hardware.sample_telemetry.return_value = CoreTempTelemetry(
+            (48., 52., 50.), (0, 0, 50), (2000., 1600., 1900.), 9.)
+        topology = tuple(Processor(cpu, cpu, 1, True, False) for cpu in (0, 2, 4))
+        with patch.object(bench, "BLOCKS_PER_BURST", 4), \
+                patch.object(bench, "logical_cpu_loads", return_value=nullcontext(Mock())), \
+                patch.object(bench, "settle", return_value=((44., 51., 48.), (0, 0, 0))):
+            metrics, _ = bench.trial(hardware, (0, 2), (0, 1), 3, "Optimized", 70, None, bursts=1,
+                                     all_core_channels={0: 0, 2: 1, 4: 2}, profiled_channels={2: 1, 4: 2},
+                                     topology=topology)
+        hardware.pinned.assert_called_once_with(4)
+        self.assertEqual(metrics["initial_cpu"], 4)
+
+    def test_profiled_trial_releases_after_two_slow_bursts(self):
+        hardware = Mock()
+        release = Mock()
+        hardware.pinned.return_value = nullcontext(release)
+        hardware.running_cpu.return_value = 0
+        hardware.sample_telemetry.return_value = CoreTempTelemetry(
+            (49., 51., 50.), (50, 0, 0), (2000., 1600., 1900.), 9.)
+        topology = tuple(Processor(cpu, cpu, 1, True, False) for cpu in (0, 2, 4))
+        with patch.object(bench, "CHUNK", b"test"), patch.object(bench, "BLOCKS_PER_BURST", 4), \
+                patch.object(bench, "logical_cpu_loads", return_value=nullcontext(Mock())), \
+                patch.object(bench, "settle", return_value=((45., 47., 48.), (0, 0, 0))):
+            metrics, samples = bench.trial(hardware, (0, 2), (0, 1), 3, "Optimized", 70, None, bursts=3,
+                                          pause_seconds=0, all_core_channels={0: 0, 2: 1, 4: 2},
+                                          profiled_channels={0: 0, 2: 1}, topology=topology,
+                                          minimum_rate=float("inf"))
+        release.assert_called_once_with()
+        self.assertGreater(metrics["fallback_at_s"], 0)
+        self.assertEqual(samples[7]["action"], "RELEASE")
+        self.assertEqual(metrics["bytes_hashed"], 48)
+
+    def test_profiled_trial_with_hot_start_uses_original_affinity(self):
+        hardware = Mock()
+        hardware.sample_telemetry.return_value = CoreTempTelemetry(
+            (85., 75., 74.), (50, 0, 0), (2000., 1600., 1900.), 9.)
+        topology = tuple(Processor(cpu, cpu, 1, True, False) for cpu in (0, 2, 4))
+        with patch.object(bench, "BLOCKS_PER_BURST", 4), \
+                patch.object(bench, "logical_cpu_loads", return_value=nullcontext(Mock())), \
+                patch.object(bench, "settle", return_value=((85., 75., 74.), (0, 0, 0))):
+            metrics, _ = bench.trial(hardware, (0, 2), (0, 1), 3, "Optimized", 70, None, bursts=1,
+                                     all_core_channels={0: 0, 2: 1, 4: 2}, profiled_channels={0: 0, 2: 1},
+                                     topology=topology, minimum_rate=30000)
+        hardware.pinned.assert_not_called()
+        self.assertEqual(metrics["fallback_at_s"], 0)
+        self.assertIsNone(metrics["initial_cpu"])
+
     def test_optimized_policy_places_before_existing_rest_without_extra_sleep(self):
         hardware = Mock()
         hardware.pinned.return_value = nullcontext()
@@ -36,6 +117,12 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
         self.assertTrue(bench.matching_start((55., 59., 56.5, 64.), reference, (1, 2)))
         self.assertFalse(bench.matching_start((55., 57., 59., 63.5), reference, (1, 2)))
         self.assertFalse(bench.matching_start((55., 60., 59., 67.), reference, (1, 2)))
+
+    def test_chip_matching_allows_hotspot_location_to_differ_but_checks_peak_and_mean(self):
+        reference = (51., 58., 62.)
+        self.assertTrue(bench.matching_start((62., 58., 51.), reference, range(3), match_chip=True))
+        self.assertFalse(bench.matching_start((62., 62., 62.), reference, range(3), match_chip=True))
+        self.assertFalse(bench.matching_start((49., 54., 66.), reference, range(3), match_chip=True))
 
     def test_cooldown_timeout_refuses_a_mismatched_start(self):
         hardware = Mock()

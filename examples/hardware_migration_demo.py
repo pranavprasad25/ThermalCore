@@ -24,7 +24,7 @@ def check_sensor_mapping(source_loads, destination_loads, source_channel, destin
             and all(change - destination >= 5 for i, change in enumerate(changes) if i != destination_channel))
 
 
-def run(hardware, requested, output, *, same_class=True, on_probe=None):
+def run(hardware, requested, output, *, same_class=True, on_probe=None, hash_rates=None):
     cpus = hardware.processors()
     source, destination = select_pair(cpus, requested, same_class=same_class)
     # Windows CoreIndex can be sparse. Check these proposed Core Temp channel ordinals
@@ -73,6 +73,7 @@ def run(hardware, requested, output, *, same_class=True, on_probe=None):
     record("baseline")
     batch_sizes = []
     source_loads, destination_loads = [], []
+    measured_rates = {source.logical: [], destination.logical: []}
     with hardware.pinned(source.logical):
         record("source_start", source)
         for target, samples, phase in ((source, source_loads, "source"), (destination, destination_loads, "destination")):
@@ -92,7 +93,10 @@ def run(hardware, requested, output, *, same_class=True, on_probe=None):
                     for _ in range(count):
                         digest.update(chunk)
                 blocks += count
-                time.sleep(max(0, 1.1 - (time.monotonic() - tick)))
+                active_seconds = time.monotonic() - tick
+                if hash_rates is not None and count:
+                    measured_rates[target.logical].append(count / active_seconds)
+                time.sleep(max(0, 1.1 - active_seconds))
                 samples.append(record(phase, target))
 
     print(f"Placement verified. Both phases hashed {sum(batch_sizes)} blocks on the same thread. "
@@ -102,6 +106,9 @@ def run(hardware, requested, output, *, same_class=True, on_probe=None):
         print("Sensor mapping inconclusive. Set Core Temp polling to 1000 ms or faster, "
               "close competing CPU workloads, and rerun.", file=sys.stderr)
         return 2
+    if hash_rates is not None:
+        for cpu, rates in measured_rates.items():
+            hash_rates.setdefault(cpu, []).extend(rates[1:])
     print(f"Temperature channels corroborated by load: Windows CPU {source.logical} = Core Temp #{a}, "
           f"Windows CPU {destination.logical} = Core Temp #{b}.")
     return 0

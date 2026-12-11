@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+import math
 import sys
 import time
 from contextlib import nullcontext
@@ -23,6 +24,8 @@ from src.scheduler import CoreTelemetry
 CHUNK = bytes(64 * 1024)
 BURSTS = 16
 BLOCKS_PER_BURST = 16384
+BURST_PAUSE_SECONDS = .30
+COOLDOWN_SECONDS = 6.0
 
 START_TOLERANCE_C = 3
 
@@ -31,27 +34,48 @@ class StartTemperatureMismatch(RuntimeError):
     pass
 
 
-def matching_start(temperatures, target, channels):
-    return (abs(max(temperatures) - max(target)) <= START_TOLERANCE_C
-            and all(abs(temperatures[i] - target[i]) <= START_TOLERANCE_C for i in channels))
+def check_power(hardware):
+    if not hardware.on_ac_power():
+        raise RuntimeError("AC power is required. The current benchmark block was not accepted.")
 
 
-def settle(hardware, count, target, channels=(), *, additional_starts=()):
+def comparable_channels(channels, rates, *, fraction=.97):
+    typical = {cpu: median(rates[cpu]) for cpu in channels if rates.get(cpu)}
+    if not typical:
+        raise RuntimeError("Calibration recorded no hash rates.")
+    threshold = fraction * max(typical.values())
+    return {cpu: channels[cpu] for cpu in typical if typical[cpu] >= threshold}
+
+
+def matching_start(temperatures, target, channels, *, match_chip=False):
+    if abs(max(temperatures) - max(target)) > START_TOLERANCE_C:
+        return False
+    if match_chip:
+        return abs(mean(temperatures) - mean(target)) <= START_TOLERANCE_C
+    return all(abs(temperatures[i] - target[i]) <= START_TOLERANCE_C for i in channels)
+
+
+def settle(hardware, count, target, channels=(), *, additional_starts=(), cooldown_seconds=COOLDOWN_SECONDS,
+           match_chip=False):
     """Wait for a matching measured start, or reject the attempt before timing it."""
     start = time.monotonic()
-    time.sleep(6)
+    time.sleep(cooldown_seconds)
     while True:
         frame = hardware.sample(count)
-        if target is None or (matching_start(frame[0], target, channels)
-                              and all(matching_start(frame[0], ref, channels) for ref in additional_starts)):
+        if target is None or all(matching_start(frame[0], ref, channels, match_chip=match_chip)
+                                 for ref in (target, *additional_starts)):
             return frame
-        if time.monotonic() - start >= 45:
+        if time.monotonic() - start >= cooldown_seconds + 39:
             raise StartTemperatureMismatch(f"Timed out matching {target}; latest readings {frame[0]}")
         time.sleep(1)
 
 
 def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology=None, guarded_handoff=False,
-          all_core_channels=None, topology=(), additional_starts=(), guided=False):
+          all_core_channels=None, topology=(), additional_starts=(), guided=False,
+          bursts=None, pause_seconds=BURST_PAUSE_SECONDS, require_ac=False, profiled_channels=None,
+          cooldown_seconds=COOLDOWN_SECONDS, match_chip=False, minimum_rate=None):
+    if bursts is None:
+        bursts = BURSTS
     active = mode != "Windows"
     use_guided = mode == "Optimized" and guided
     use_hints = active and (hint_topology is not None or use_guided)
@@ -75,16 +99,31 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
         if mode == "All-core":
             candidates = all_core_channels
     with logical_cpu_loads(monitored_cpus, **counter_options) as read_loads:
+        matching_options = {}
         if additional_starts:
-            previous = settle(hardware, count, target, start_channels, additional_starts=additional_starts)
-        else:
-            previous = settle(hardware, count, target, start_channels)
+            matching_options["additional_starts"] = additional_starts
+        if cooldown_seconds != COOLDOWN_SECONDS:
+            matching_options["cooldown_seconds"] = cooldown_seconds
+        if match_chip:
+            matching_options["match_chip"] = True
+        previous = settle(hardware, count, target, start_channels, **matching_options)
         initial_temperatures = previous[0]
         initial_peak = max(initial_temperatures)
+        if require_ac:
+            check_power(hardware)
         optimized = None
-        if use_optimized:
-            source = next(p for p in topology if p.logical == cpus[0])
-            optimized = ThermalPlacement(topology, all_core_channels, source, hot_c, initial_temperatures)
+        speed_guard = use_optimized and minimum_rate is not None
+        release_temperature = hot_c + 15
+        bypass_hot_start = speed_guard and initial_peak >= release_temperature
+        fallback_at_s = 0.0 if bypass_hot_start else None
+        if use_optimized and not bypass_hot_start:
+            placement_channels = profiled_channels or all_core_channels
+            if profiled_channels:
+                owner = min(placement_channels, key=lambda cpu: initial_temperatures[placement_channels[cpu]])
+            source = next(p for p in topology if p.logical == owner)
+            optimized = ThermalPlacement(topology, placement_channels, source, hot_c, initial_temperatures,
+                                         profiled=profiled_channels is not None)
+        initial_cpu = owner if controller or optimized else None
         start = time.perf_counter()
         changed_at = last_tick = start
         cpu_start = time.thread_time()
@@ -95,18 +134,22 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
         last_telemetry = None
         last_optimized_temperatures = None
         latest_loads = None
-        with placement as set_preferred:
+        slow_bursts = 0
+        with placement as affinity_action:
             if use_guided:
                 verified = {p.physical: all_core_channels[p.logical] for p in topology if p.logical in all_core_channels}
                 processors = tuple(p for p in topology if p.physical in verified)
                 hints = CoolerCoreHints(processors, verified, min(hot_c - 7, initial_peak + 1),
-                                        set_preferred, peak_margin=2, parked_penalty=1.5)
+                                        affinity_action, peak_margin=2, parked_penalty=1.5)
             else:
-                hints = CoolerCoreHints(*hint_topology, hot_c, set_preferred) if use_hints else None
-            for burst in range(BURSTS):
+                hints = CoolerCoreHints(*hint_topology, hot_c, affinity_action) if use_hints else None
+            for burst in range(bursts):
+                burst_start = time.perf_counter() if speed_guard and optimized else None
                 for quarter in range(4):
                     for _ in range(BLOCKS_PER_BURST // 4):
                         digest.update(CHUNK)
+                    if require_ac:
+                        check_power(hardware)
                     telemetry = hardware.sample_telemetry(count)
                     frame = telemetry.temperatures, telemetry.loads
                     now = time.perf_counter()
@@ -148,7 +191,21 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
                             action, reason = hints.decide(now, hardware.running_cpu(), temps,
                                                           last_decision_frame[0], now - last_tick, loads)
                         last_tick, cpu_start, last_decision_frame = now, cpu_now, frame
-                    if (optimized and quarter == 3 and burst + 1 < BURSTS
+                    if speed_guard and optimized and (quarter < 3 or burst + 1 < bursts):
+                        release_reason = None
+                        if max(temps) >= release_temperature:
+                            release_reason = f"Chip peak reached {release_temperature:g} C fallback threshold"
+                        elif quarter == 3:
+                            rate = BLOCKS_PER_BURST / (now - burst_start)
+                            slow_bursts = slow_bursts + 1 if rate < minimum_rate else 0
+                            if slow_bursts >= 2:
+                                release_reason = f"Two bursts below {minimum_rate:.0f} hash blocks/s"
+                        if release_reason:
+                            affinity_action()
+                            fallback_at_s = now - start
+                            optimized = None
+                            action, reason = "RELEASE", release_reason
+                    if (optimized and quarter == 3 and burst + 1 < bursts
                             and temps != last_optimized_temperatures):
                         last_optimized_temperatures = temps
                         # This uses the counters sampled at the same cadence in all arms.
@@ -165,25 +222,32 @@ def trial(hardware, cpus, channels, count, mode, hot_c, target, *, hint_topology
                                         **{f"channel_{i}_C": t for i, t in enumerate(temps)},
                                         **{f"channel_{i}_clock_MHz": (round(mhz, 1) if mhz is not None else None)
                                            for i, mhz in enumerate(telemetry.clock_mhz)}))
-                if burst + 1 < BURSTS:
-                    time.sleep(.30)
+                if pause_seconds and burst + 1 < bursts:
+                    time.sleep(pause_seconds)
     duration = time.perf_counter() - start
     peak = max(max(row[f"channel_{i}_C"] for i in range(count)) for row in samples)
     return dict(start_peak_C=initial_peak, **{f"start_channel_{i}_C": t for i, t in enumerate(initial_temperatures)},
-                peak_C=peak, elapsed_s=round(duration, 5), moves=moves,
-                bytes_hashed=BURSTS * BLOCKS_PER_BURST * len(CHUNK), sha256=digest.hexdigest()), samples
+                peak_C=peak, elapsed_s=round(duration, 5), moves=moves, initial_cpu=initial_cpu,
+                fallback_at_s=fallback_at_s,
+                bytes_hashed=bursts * BLOCKS_PER_BURST * len(CHUNK), sha256=digest.hexdigest()), samples
 
 
 def run(args):
     hardware = WindowsHardware()
+    if args.require_ac:
+        check_power(hardware)
     topology = hardware.processors()
     pair = select_pair(topology, args.cpus)
     cpus = tuple(p.logical for p in pair)
     mapping = core_temp_channels(topology)
     channels = tuple(mapping[p.physical] for p in pair)
-    compare_optimized = args.compare_optimized or args.compare_guided
+    profile = args.compare_profiled or args.compare_profiled_fallback
+    compare_optimized = args.compare_optimized or args.compare_guided or profile
     compare = args.compare_all_cores or compare_optimized
-    all_core_channels = calibrated_cpus(hardware, topology, pair, all_cores=compare)
+    rates = {} if profile else None
+    all_core_channels = calibrated_cpus(hardware, topology, pair, all_cores=compare, hash_rates=rates)
+    if args.require_ac:
+        check_power(hardware)
     modes = ("Windows", "ThermoShift")
     if compare:
         if len(all_core_channels) <= len(cpus):
@@ -202,11 +266,29 @@ def run(args):
                 verified.update(physical)
         hint_topology = (tuple(p for p in topology if p.physical in verified), mapping)
         print(f"Verified physical cores for hints: {sorted(verified)}", flush=True)
-    options = dict(hint_topology=hint_topology, guarded_handoff=args.guarded_handoff or compare,
-                   all_core_channels=all_core_channels, topology=topology, guided=args.compare_guided)
-    experimental_policy = "guided" if args.compare_guided else "thermal-placement"
-    orders = tuple(permutations(modes))
     args.output.mkdir(parents=True, exist_ok=False)
+    profiled_channels = None
+    minimum_rate = None
+    if profile:
+        profiled_channels = comparable_channels(all_core_channels, rates,
+                                                fraction=.95 if args.compare_profiled_fallback else .97)
+        with (args.output / "core-profile.csv").open("x", newline="", encoding="utf-8") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(("cpu", "core_temp_channel", "sample", "hash_blocks_per_s", "selected"))
+            for cpu, channel in all_core_channels.items():
+                for index, rate in enumerate(rates.get(cpu, ()), 1):
+                    writer.writerow((cpu, channel, index, rate, cpu in profiled_channels))
+        print(f"Comparable hash throughput on {tuple(profiled_channels)}.", flush=True)
+        if args.compare_profiled_fallback:
+            minimum_rate = .90 * max(median(rates[cpu]) for cpu in profiled_channels)
+    options = dict(hint_topology=hint_topology, guarded_handoff=args.guarded_handoff or compare,
+                   all_core_channels=all_core_channels, topology=topology, guided=args.compare_guided,
+                   bursts=args.bursts, pause_seconds=args.pause_seconds, require_ac=args.require_ac,
+                   profiled_channels=profiled_channels, cooldown_seconds=args.cooldown_seconds,
+                   match_chip=args.match_chip_start, minimum_rate=minimum_rate)
+    experimental_policy = ("profiled-fallback" if args.compare_profiled_fallback else "profiled" if profile
+                           else "guided" if args.compare_guided else "thermal-placement")
+    orders = (modes, modes[::-1]) if args.pilot else tuple(permutations(modes))
     results = []
     with (args.output / "trials.csv").open("x", newline="", encoding="utf-8") as summary, (
         args.output / "samples.csv"
@@ -233,8 +315,13 @@ def run(args):
             for position, (mode, (metrics, samples)) in enumerate(zip(order, group), 1):
                 key = dict(pair=index + 1, position=position, mode=mode)
                 eligible_channels = all_core_channels if mode in ("All-core", "Optimized") else dict(zip(cpus, channels))
+                if mode == "Optimized" and profiled_channels:
+                    eligible_channels = profiled_channels
                 row = dict(**key, **metrics, hot_c=args.hot_c, source_cpu=cpus[0], destination_cpu=cpus[1],
                            source_channel=channels[0], destination_channel=channels[1],
+                           bursts=args.bursts, pause_seconds=args.pause_seconds, cooldown_seconds=args.cooldown_seconds,
+                           ac_verified=args.require_ac, start_match="chip" if args.match_chip_start else "per-core",
+                           minimum_hash_blocks_per_s=minimum_rate if mode == "Optimized" else None,
                            candidate_channels=" ".join(f"{cpu}={ch}" for cpu, ch in eligible_channels.items()),
                            policy=experimental_policy if mode == "Optimized" else "hints" if args.cooler_core_hints
                            else "guarded" if options["guarded_handoff"] else "direct")
@@ -266,19 +353,36 @@ if __name__ == "__main__":
                         help="Override automatic selection of two eligible same-class physical cores.")
     parser.add_argument("--hot-c", type=float, default=57)
     parser.add_argument("--pairs", type=int, default=6)
+    parser.add_argument("--bursts", type=int, default=BURSTS, help="Number of 1 GiB hash bursts per trial.")
+    parser.add_argument("--pause-seconds", type=float, default=BURST_PAUSE_SECONDS,
+                        help="Rest between bursts, including zero for continuous hashing.")
+    parser.add_argument("--cooldown-seconds", type=float, default=COOLDOWN_SECONDS,
+                        help="Minimum idle time before an arm starts. Excluded from timed work.")
+    parser.add_argument("--match-chip-start", action="store_true",
+                        help="Match the maximum and mean starting core temperatures within 3 C.")
+    parser.add_argument("--require-ac", action="store_true", help="Accept benchmark blocks only while AC is detected.")
+    parser.add_argument("--pilot", action="store_true", help="Allow fewer than six blocks for exploratory three-policy comparisons.")
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--cooler-core-hints", action="store_true", help="Test same-class Windows hints across verified cores.")
     policy.add_argument("--guarded-handoff", action="store_true", help="Test earlier direct moves with extra destination headroom.")
     policy.add_argument("--compare-all-cores", action="store_true", help="Compare all calibrated cores with the guarded two-core policy.")
     policy.add_argument("--compare-optimized", action="store_true", help="Compare Windows, the current all-core policy and thermal placement.")
     policy.add_argument("--compare-guided", action="store_true", help="Compare Windows, the current all-core policy and adaptive Windows hints.")
+    policy.add_argument("--compare-profiled", action="store_true",
+                        help="Compare Windows, current all-core and thermal placement restricted to measured comparable throughput.")
+    policy.add_argument("--compare-profiled-fallback", action="store_true",
+                        help="Compare Windows and all-core with profiled placement that releases affinity if throughput drops.")
     args = parser.parse_args()
     if args.pairs < 2 or args.pairs % 2:
         parser.error("Choose a positive even number of pairs for balanced run order.")
-    if (args.compare_optimized or args.compare_guided) and args.pairs % 6:
+    if (args.compare_optimized or args.compare_guided or args.compare_profiled or args.compare_profiled_fallback
+            ) and args.pairs % 6 and not args.pilot:
         parser.error("Choose a multiple of six to balance the order of all three modes.")
     if not 0 < args.hot_c <= 70:
         parser.error("Choose a HOT threshold greater than 0 and no more than 70 C.")
+    if args.bursts < 1 or any(not math.isfinite(rest) or rest < 0
+                             for rest in (args.pause_seconds, args.cooldown_seconds)):
+        parser.error("Choose at least one burst and finite nonnegative rest times.")
     try:
         run(args)
     except (OSError, ValueError, RuntimeError) as error:
