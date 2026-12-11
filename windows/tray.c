@@ -58,12 +58,12 @@ static DWORD WINAPI monitor(void *arg) {
                     swprintf(next.last,180,L"%02d:%02d:%02d  %ls",t.wHour,t.wMinute,t.wSecond,next.status);
                 }
             } else if (ready && !eligible) wcscpy(next.status,L"Sustained heat. No cooler same-class destination available.");
-            else if (!ready && history.tracking) wcscpy(next.status,L"Above 90 °C. Checking for 10 seconds of sustained heat.");
-            else if (!ready) wcscpy(next.status,L"Monitoring every 2 s. Trigger: above 90 °C for 10 s.");
+            else if (!ready && history.tracking) wcscpy(next.status,L"Above 85 °C. Checking for 7 seconds of sustained heat.");
+            else if (!ready) wcscpy(next.status,L"Monitoring every 2 s. Trigger: above 85 °C for 7 s.");
         }
         EnterCriticalSection(&lock); live=next; LeaveCriticalSection(&lock);
         if (IsWindowVisible(window)) PostMessageW(window,REFRESH,0,0);
-        if (WaitForSingleObject(quit,SAMPLE_MS)!=WAIT_TIMEOUT) break;
+        if (WaitForSingleObject(quit,history.tracking ? HOT_SAMPLE_MS : SAMPLE_MS)!=WAIT_TIMEOUT) break;
     }
     return 0;
 }
@@ -164,7 +164,7 @@ static LRESULT CALLBACK dispatch(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         NOTIFYICONDATAW alert=icon;
         alert.uFlags=NIF_INFO; alert.dwInfoFlags=NIIF_WARNING;
         wcscpy(alert.szInfoTitle,L"ThermalCore: sustained CPU heat");
-        wcscpy(alert.szInfo,L"A core has been above 90 °C for 10 seconds. Open the monitor for placement status.");
+        wcscpy(alert.szInfo,L"A core has been above 85 °C for 7 seconds. Open the monitor for placement status.");
         Shell_NotifyIconW(NIM_MODIFY,&alert);
         return 0;
     }

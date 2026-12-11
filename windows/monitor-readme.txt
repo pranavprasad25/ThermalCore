@@ -9,8 +9,8 @@ ThermalCore for Windows x64
    The floating panel opens in the top-right corner. Close it to keep monitoring.
 
 ThermalCore samples temperatures in the background while you are signed in
-and your PC is awake. It samples every 2 seconds. If the same core stays above
-90 C for 10 seconds, it alerts and looks for a busy app thread there. Cooling,
+and your PC is awake. It samples every 2 seconds, switching to 1 second during a
+hot streak. If the same core stays above 85 C for 7 seconds, it alerts and looks for a busy app thread there. Cooling,
 missing readings, or a sampling gap longer than 3.5 seconds restart the timer.
 It rechecks the source, then asks Windows to move the thread to a different
 core of the same class, at least 8 C cooler, below 85 C and at most 45% loaded.

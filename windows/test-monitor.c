@@ -14,19 +14,20 @@ static void policy_test(void) {
     s.load[1]=0; s.temp[1]=84.5f; assert(cooler_lane(&s,0)<0);
     s.temp[0]=70; s.temp[1]=60; assert(cooler_lane(&s,0)<0);
     HeatHistory h={0};
-    s.temp[0]=95;
-    for (DWORD t=0;t<DWELL_MS;t+=SAMPLE_MS) assert(!sustained_heat(&h,&s,t));
+    s.temp[0]=85.5f;
+    for (DWORD t=0;t<7000;t+=HOT_SAMPLE_MS) assert(!sustained_heat(&h,&s,t));
+    assert(!sustained_heat(&h,&s,6999));
     s.temp[1]=93; /* A new hotspot cannot borrow the first core's dwell. */
-    assert(sustained_heat(&h,&s,DWELL_MS)==3);
-    s.temp[0]=HOT_C;
-    assert(!sustained_heat(&h,&s,12000));
+    assert(sustained_heat(&h,&s,7000)==3);
+    s.temp[0]=85;
+    assert(!sustained_heat(&h,&s,8000));
     s.temp[0]=95;
-    assert(!sustained_heat(&h,&s,14000));
-    assert(!sustained_heat(&h,NULL,16000));
-    for (DWORD t=18000;t<28000;t+=SAMPLE_MS) assert(!sustained_heat(&h,&s,t));
+    assert(!sustained_heat(&h,&s,9000));
+    assert(!sustained_heat(&h,NULL,10000));
+    for (DWORD t=11000;t<18000;t+=HOT_SAMPLE_MS) assert(!sustained_heat(&h,&s,t));
     s.lane[2].set_id++;
-    assert(sustained_heat(&h,&s,28000)==3);
-    assert(!sustained_heat(&h,&s,34000)); /* sleep / missing samples */
+    assert(sustained_heat(&h,&s,18000)==3);
+    assert(!sustained_heat(&h,&s,24000)); /* sleep / missing samples */
     s.temp[1]=79;
     assert(cooler_allowed(&s,0,1)<0);
     s.lane[2].available=FALSE;
@@ -82,7 +83,7 @@ int main(int argc,char **argv) {
     DWORD cores=(DWORD)s.cores,one=1,two=2;
     memcpy(view+1536,&cores,4); memcpy(view+1540,&one,4);
     memcpy(view+2688,&two,4);
-    for (int i=0;i<s.cores;i++) { float temp=i==s.lane[from].core ? 95 : 55; memcpy(view+1544+4*i,&temp,4); }
+    for (int i=0;i<s.cores;i++) { float temp=i==s.lane[from].core ? 86 : 55; memcpy(view+1544+4*i,&temp,4); }
     if (!read_sample(&s,msg,180)) { wprintf(L"%ls\n",msg); return 7; }
     wchar_t path[MAX_PATH],command[2*MAX_PATH];
     GetModuleFileNameW(NULL,path,MAX_PATH);
@@ -97,7 +98,7 @@ int main(int argc,char **argv) {
         ULONGLONG now=GetTickCount64();
         hot=sustained_heat(&history,&s,now);
         if (now-start<DWELL_MS) assert(!hot);
-        if (!hot) Sleep(SAMPLE_MS);
+        if (!hot) Sleep(history.tracking ? HOT_SAMPLE_MS : SAMPLE_MS);
     } while (!hot && GetTickCount64()-start<20000);
     int source=-1,destination=-1;
     if (hot) schedule_hotspot(&s,&history,hot,quit,msg,180,&source,&destination);

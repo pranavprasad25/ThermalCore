@@ -11,7 +11,7 @@ ThermalCore is a Windows x64 background scheduler that watches per-core temperat
 
 ## How automatic scheduling works
 
-The tray samples live temperatures every **2 seconds**. A core must stay **above 90 °C for 10 seconds** before ThermalCore alerts and looks for a busy app thread there. A reading at or below 90 °C, an invalid sample, or a gap longer than 3.5 seconds restarts the timer. Each source has its own timer.
+The tray samples live temperatures every **2 seconds**, switching to **1 second** while timing a hot core. A core must stay **above 85 °C for 7 seconds** before ThermalCore alerts and looks for a busy app thread there. A reading at or below 85 °C, an invalid sample, or a gap longer than 3.5 seconds restarts the timer. Each source has its own timer.
 
 ThermalCore checks the source again after identifying the thread. The destination must be a different available physical core in the **same Windows efficiency class**, at least **8 °C cooler**, **below 85 °C**, and **at most 45% loaded**. Attempts are spaced at least 30 seconds apart. Sustained heat is a scheduling signal. Temperature alone cannot predict every laptop hang.
 
