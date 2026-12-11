@@ -23,6 +23,7 @@ typedef struct {
     Lane lane[LANES];
     float temp[LANES];
     DWORD load[LANES];
+    float mhz[LANES], watts;
     int cores;
 } Sample;
 typedef struct {
