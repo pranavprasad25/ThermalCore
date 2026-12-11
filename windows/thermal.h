@@ -18,6 +18,7 @@
 #define GAP_C 6
 #define SOURCE_LOAD 45
 #define EARLY_LOAD 70
+#define SMT_EARLY_LOAD 45
 #define DEST_LOAD 40
 #define LOAD_GAP 25
 #define SAMPLE_MS 2000
@@ -25,6 +26,7 @@
 #define DWELL_MS 7000
 #define MAX_SAMPLE_GAP_MS 3500
 #define RETRY_MS 30000
+#define RECHECK_MS 15000
 typedef struct {
     ULONG set_id;
     BYTE core, tier;

@@ -16,6 +16,9 @@ static void policy_test(void) {
     s.temp[0]=70; s.temp[1]=60; assert(cooler_lane(&s,0)<0);
     s.temp[0]=82; s.load[0]=75; s.mhz[0]=3000; s.mhz[1]=2400;
     assert(cooler_lane(&s,0)==2);
+    s.load[0]=45; assert(cooler_lane(&s,0)==2);
+    s.lane[1].present=FALSE; assert(cooler_lane(&s,0)<0);
+    s.lane[1].present=TRUE; s.load[0]=75;
     s.mhz[1]=2600; assert(cooler_lane(&s,0)<0);
     s.mhz[1]=0; assert(cooler_lane(&s,0)<0);
     s.temp[0]=90; s.load[0]=20; assert(cooler_lane(&s,0)<0);
