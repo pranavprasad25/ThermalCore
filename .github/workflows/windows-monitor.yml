@@ -17,9 +17,13 @@ jobs:
         shell: pwsh
         run: |
           $root = "$env:RUNNER_TEMP/thermalcore-monitor"
-          $msi = "$root/ThermalCore/ThermalCore.msi"
-          $install = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -PassThru
-          if ($install.ExitCode) { throw "Installer returned $($install.ExitCode)" }
+          $msi = (Get-Item -LiteralPath "$root/ThermalCore/ThermalCore.msi").FullName
+          $installLog = Join-Path $env:RUNNER_TEMP install-monitor.log
+          $install = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$installLog`"" -Wait -PassThru
+          if ($install.ExitCode) {
+            if (Test-Path $installLog) { Select-String -Path $installLog -Pattern "Return value 3" -Context 8,1 }
+            throw "Installer returned $($install.ExitCode)"
+          }
           try {
             if ((Get-Service ThermalCoreTrace).Status -ne 'Running') { throw 'Service did not start.' }
             $startup = (Get-ItemProperty 'HKLM:/Software/Microsoft/Windows/CurrentVersion/Run').ThermalCore
