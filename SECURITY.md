@@ -11,3 +11,9 @@ On Windows, the scheduler trusts the Core Temp publisher in the current Windows 
 ## Automated checks
 
 GitHub Actions runs Bandit on the Python source and pip-audit against the package versions installed for each CI test and portable-build environment. Medium- and high-severity Bandit findings, known dependency vulnerabilities, and dependency audit failures fail the corresponding job. The test workflow uses a read-only repository token and pins its actions to specific upstream release commits. Dependabot checks those action pins weekly.
+
+## Credentials
+
+ThermalCore runs without API keys. Keep local credentials in your OS credential store or in a local environment file if a future integration needs one. Git ignores local environment files and common private-key files. Use placeholder values in any committed `.env.example` or `.env.template`.
+
+Store credentials required by a future CI job in GitHub Actions secrets. Treat Actions variables, console logs, workflow artifacts, and portable distributions as places where credentials can be exposed. If a credential is committed or included in a build, revoke or rotate it with the provider immediately. Removing the file alone leaves copies in Git history and past builds.
