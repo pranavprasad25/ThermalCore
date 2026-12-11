@@ -64,6 +64,10 @@ the destination when the thread arrives. The card distinguishes calibration,
 confirmed placement, and the next measured sample. It keeps the final decision
 visible after the demo ends. Closing the panel ends its worker.
 
+The panel chooses a warm source that has an eligible peer in the same Windows
+efficiency class. On systems with three or more reported classes, the highest
+class is excluded from demo calibration and scheduling.
+
 Leave Core Temp running. From the repository root, run these commands in PowerShell. The small always-on-top window opens in the upper-left corner. It shows each sensor channel's temperature, load and clock speed, highlights the hottest reading, and displays package power when available.
 
 ```powershell
@@ -100,7 +104,7 @@ In the [recorded automatic run](../examples/traces/windows-i7-13620h-live-schedu
 
 ## Compare against normal Windows scheduling
 
-Use `--compare-all-cores` in the benchmark to compare the guarded two-core and all-core policies directly. Both arms begin on the same logical CPU, use the same guard thresholds and read the same counters. The benchmark matches starting temperatures across all calibrated channels. The live launcher uses all calibrated cores by default. To run the original two-core experiment directly, pass `--cpus SOURCE DESTINATION` to `examples.live_scheduler_demo`.
+Use `--compare-all-cores` in the benchmark to compare the guarded two-core and all-core policies directly. Both arms begin on the same logical CPU, use the same guard thresholds and read the same counters. The benchmark matches starting temperatures across all calibrated channels. The live launcher considers calibrated cores in the worker's starting class. To run the two-core live demo directly, pass `--cpus SOURCE DESTINATION` to `examples.live_scheduler_demo`.
 
 To benchmark the same guarded policy used in the live demo, use this command with Core Temp running. It checks for a changed sensor frame at hashing checkpoints once at least 250 ms has elapsed since the last decision. The provider's refresh rate and the workload checkpoint spacing determine when a decision can actually run.
 

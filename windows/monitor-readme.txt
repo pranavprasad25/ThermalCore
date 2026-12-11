@@ -11,6 +11,8 @@ Orange marks the source, and teal marks the destination when the thread
 arrives. The decision card shows the temperatures sampled with that event.
 The table continues refreshing independently. The demo uses a 57 C trigger
 and may hold the worker in place if no destination meets the safety limits.
+It moves only between physical cores in the same Windows efficiency class.
+If Windows reports three or more classes, the highest class is excluded.
 Close the window to stop the demo and return to the lightweight tray.
 
 Live readings require the 64-bit Core Temp sensor provider to be running

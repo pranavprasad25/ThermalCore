@@ -38,7 +38,7 @@ Click **Step** to follow the modeled workload. On a machine without a graphical 
 
 Run `thermoshift.py check` with your selected Python to inspect the hardware before starting a workload. Then use `thermoshift.py live --cycles 12` with the same interpreter. The portable executable accepts the same commands. A live run can finish with every decision marked **HOLD** if there is no suitable cooler destination.
 
-Live scheduling considers all eligible physical cores with verified sensor mappings and usable telemetry. It uses one logical CPU per physical core and compares projected temperature, capacity after the move, and migration cost. On hybrid processors the candidate pool includes both performance and efficiency cores.
+On Windows, the live worker moves only between distinct physical cores in its starting core's Windows efficiency class. The scheduler compares verified cores in that class for thermal headroom and available capacity. The worker stays in place if no destination qualifies. When Windows reports three or more classes, the highest class is excluded from automatic scheduling. Both classes remain available on two-class systems.
 
 | Platform | Live worker requirements |
 |---|---|

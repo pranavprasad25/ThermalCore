@@ -37,6 +37,16 @@ def physical_representatives(processors, preferred=()):
     return tuple(representatives.values())
 
 
+def live_migration_processors(processors):
+    """Leave the highest tier out of automatic scheduling on three-tier systems."""
+    processors = tuple(processors)
+    classes = {cpu.efficiency for cpu in processors}
+    if len(classes) < 3:
+        return processors
+    highest = max(classes)
+    return tuple(cpu for cpu in processors if cpu.efficiency != highest)
+
+
 class _CounterValue(ct.Structure):
     _fields_ = [("status", ct.c_uint32), ("value", ct.c_double)]
 
