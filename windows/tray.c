@@ -15,6 +15,9 @@
 #ifndef NIF_SHOWTIP
 #define NIF_SHOWTIP 0x80
 #endif
+#ifndef LOAD_LIBRARY_SEARCH_SYSTEM32
+#define LOAD_LIBRARY_SEARCH_SYSTEM32 0x00000800
+#endif
 #ifndef ARRAYSIZE
 #define ARRAYSIZE(array) (sizeof(array) / sizeof((array)[0]))
 #endif
@@ -27,6 +30,12 @@ static UINT taskbar_created;
 static HANDLE panel_process;
 static DWORD panel_pid;
 static HWND panel_window;
+
+/* The tray may now sleep for hours. Let Windows reclaim cold setup pages
+   once on the transition to idle. Clicks can bring those pages back. */
+static void release_idle_pages(void) {
+    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+}
 
 static BOOL CALLBACK find_panel(HWND window, LPARAM unused) {
     DWORD pid;
@@ -73,11 +82,26 @@ static void open_panel(HWND owner) {
     panel_pid = proc.dwProcessId;
 }
 
-static void add_icon(HWND window) {
-    if (Shell_NotifyIconW(NIM_ADD, &icon)) {
-        KillTimer(window, 1);
+/* Explorer owns the displayed icon. Release our shell library reference once
+   registration finishes, even when Explorer is temporarily unavailable. */
+static BOOL notify_shell(DWORD action) {
+    HMODULE shell = LoadLibraryExW(L"shell32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!shell) return FALSE;
+    typedef BOOL (WINAPI *NotifyIcon)(DWORD, PNOTIFYICONDATAW);
+    NotifyIcon notify = (NotifyIcon)(void *)GetProcAddress(shell, "Shell_NotifyIconW");
+    BOOL success = notify && notify(action, &icon);
+    if (success && action == NIM_ADD) {
         icon.uVersion = NOTIFYICON_VERSION_4;
-        Shell_NotifyIconW(NIM_SETVERSION, &icon);
+        notify(NIM_SETVERSION, &icon);
+    }
+    FreeLibrary(shell);
+    return success;
+}
+
+static void add_icon(HWND window) {
+    if (notify_shell(NIM_ADD)) {
+        KillTimer(window, 1);
+        if (!panel_process) release_idle_pages();
     } else {
         SetTimer(window, 1, 2000, NULL);
     }
@@ -112,12 +136,13 @@ static LRESULT CALLBACK dispatch(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == WM_DESTROY) {
-        Shell_NotifyIconW(NIM_DELETE, &icon);
+        notify_shell(NIM_DELETE);
         if (panel_process && WaitForSingleObject(panel_process, 0) == WAIT_TIMEOUT) {
             /* The owned panel has no unsaved state, including during startup. */
             TerminateProcess(panel_process, 0);
         }
         if (panel_process) CloseHandle(panel_process);
+        panel_process = NULL;
         PostQuitMessage(0);
         return 0;
     }
@@ -156,11 +181,25 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int di
     icon.uCallbackMessage = TRAY_EVENT;
     wcscpy(icon.szTip, L"ThermalCore | Open CPU monitor");
     add_icon(window);
-    MSG message;
-    while (GetMessageW(&message, NULL, 0, 0) > 0) {
-        TranslateMessage(&message);
-        DispatchMessageW(&message);
+    for (;;) {
+        DWORD count = panel_process ? 1 : 0;
+        DWORD result = MsgWaitForMultipleObjectsEx(count, count ? &panel_process : NULL,
+                                                    INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        if (result == WAIT_FAILED) return 1;
+        if (count && result == WAIT_OBJECT_0) {
+            CloseHandle(panel_process);
+            panel_process = NULL;
+            release_idle_pages();
+        } else {
+            MSG message;
+            while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) {
+                if (message.message == WM_QUIT) {
+                    CloseHandle(mutex);
+                    return 0;
+                }
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        }
     }
-    CloseHandle(mutex);
-    return 0;
 }

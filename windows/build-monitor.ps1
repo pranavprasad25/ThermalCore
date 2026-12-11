@@ -10,7 +10,7 @@ try {
     $resource = Join-Path $build 'icon.o'
     & windres thermalcore.rc -o $resource
     if ($LASTEXITCODE) { throw "Icon compilation failed." }
-    & gcc -std=c11 -Os -Wall -Wextra -mwindows -s tray.c $resource -o (Join-Path $package 'ThermalCore.exe') -lshell32
+    & gcc -std=c11 -Os -Wall -Wextra -mwindows -s tray.c $resource -o (Join-Path $package 'ThermalCore.exe')
     if ($LASTEXITCODE) { throw "Tray launcher compilation failed." }
     $root = (Resolve-Path '..').Path
     $ico = Join-Path $PSScriptRoot 'thermalcore.ico'
