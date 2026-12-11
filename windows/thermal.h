@@ -12,11 +12,12 @@
 #include <stdio.h>
 #include <wchar.h>
 #define LANES 64
-#define HOT_C 90
+#define HOT_C 85
 #define DEST_LIMIT_C 85
 #define GAP_C 8
 #define SAMPLE_MS 2000
-#define DWELL_MS 10000
+#define HOT_SAMPLE_MS 1000
+#define DWELL_MS 7000
 #define MAX_SAMPLE_GAP_MS 3500
 #define RETRY_MS 30000
 typedef struct {
