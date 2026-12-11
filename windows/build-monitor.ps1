@@ -14,7 +14,7 @@ try {
     if ($LASTEXITCODE) { throw "Tray launcher compilation failed." }
     $root = (Resolve-Path '..').Path
     $ico = Join-Path $PSScriptRoot 'thermalcore.ico'
-    python -m PyInstaller --noconfirm --onedir --windowed --name ThermalCorePanel --noupx --paths (Join-Path $root 'src') --exclude-module src --icon $ico --add-data "${ico}:." --workpath $build --specpath $build --distpath (Join-Path $build 'dist') (Join-Path $root 'examples/live_temperature_panel.py')
+    python -m PyInstaller --noconfirm --onedir --windowed --name ThermalCorePanel --noupx --paths $root --paths (Join-Path $root 'src') --exclude-module matplotlib --exclude-module numpy --icon $ico --add-data "${ico}:." --workpath $build --specpath $build --distpath (Join-Path $build 'dist') (Join-Path $root 'examples/live_temperature_panel.py')
     if ($LASTEXITCODE) { throw "Monitor build failed." }
     Move-Item -LiteralPath (Join-Path $build 'dist/ThermalCorePanel') -Destination (Join-Path $package 'monitor')
     Copy-Item -LiteralPath 'monitor-readme.txt' -Destination (Join-Path $package 'Read me.txt')

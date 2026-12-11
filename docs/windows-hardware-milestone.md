@@ -57,6 +57,13 @@ Temperature depends on background activity, cooling, and polling time. Use the t
 
 ### Watch the live demo in a floating monitor
 
+In the portable Windows app, open the tray icon and click **Run handoff demo**.
+The panel calibrates two same-class cores, then runs the guarded hash worker with
+a 57 °C demonstration threshold. Orange marks the source row and teal marks
+the destination when the thread arrives. The card distinguishes calibration,
+confirmed placement, and the next measured sample. It keeps the final decision
+visible after the demo ends. Closing the panel ends its worker.
+
 Leave Core Temp running. From the repository root, run these commands in PowerShell. The small always-on-top window opens in the upper-left corner. It shows each sensor channel's temperature, load and clock speed, highlights the hottest reading, and displays package power when available.
 
 ```powershell
