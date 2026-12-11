@@ -10,6 +10,8 @@ ThermoShift explores **thermal-aware CPU scheduling**. Its simulator runs on Win
 
 ## Run on your laptop
 
+**Windows floating monitor.** Download the **ThermalCore-Windows** artifact from a successful Windows monitor workflow run. Extract the ZIP and double-click `ThermalCore.exe` once. Click the thermometer-chip icon under the taskbar's **^** arrow to open the always-on-top panel. Closing the panel releases its memory. Right-click the icon and choose **Quit ThermalCore** to exit. Live readings require [Core Temp](https://www.alcpu.com/CoreTemp/) running with absolute temperatures enabled. Turn off its per-core tray icons in its notification area settings to keep the sensor numbers inside the panel.
+
 **Without installing Python**, sign in to GitHub, open a successful [CI run on main](https://github.com/pranavprasad25/ThermalCore/actions/workflows/ci.yml?query=branch%3Amain) and download the artifact for your system. Builds cover Windows x64, Linux x64 (built on Ubuntu 22.04), and Intel and Apple silicon Macs (built on macOS 15). Unzip the download, extract the enclosed `.tar.gz`, and keep the extracted folder together. In that folder run `.\thermoshift.exe check` in PowerShell or `./thermoshift check` on macOS/Linux. Replace `check` with `simulate --scenario heating --show` to open the dashboard.
 
 **From source**, use Python 3.10 or newer. The terminal simulator needs only the standard library. From the repository directory run:

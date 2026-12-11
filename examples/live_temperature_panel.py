@@ -2,11 +2,16 @@
 
 import argparse
 import csv
+import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from src.hardware.windows import WindowsHardware, core_temp_channels
+# The portable monitor bundles the hardware package without the simulator.
+if getattr(sys, "frozen", False):
+    from hardware.windows import WindowsHardware, core_temp_channels
+else:
+    from src.hardware.windows import WindowsHardware, core_temp_channels
 
 
 def latest_move(trace):
@@ -27,8 +32,11 @@ def main():
     count = len(core_temp_channels(processors))
 
     window = tk.Tk()
-    window.title("ThermoShift | Live CPU monitor")
-    window.geometry("+12+12")
+    window.title("ThermalCore | Live CPU monitor")
+    assets = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1] / "windows"
+    window.iconbitmap(str(assets / "thermalcore.ico"))
+    if getattr(sys, "frozen", False):
+        window.attributes("-toolwindow", True)
     window.attributes("-topmost", True)
     window.resizable(False, False)
     panel = ttk.Frame(window, padding=(10, 6))
@@ -77,6 +85,8 @@ def main():
         window.after(1000, refresh)
 
     refresh()
+    window.update_idletasks()
+    window.geometry("+12+12")
     window.mainloop()
 
 
