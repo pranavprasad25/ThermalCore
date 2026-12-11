@@ -22,23 +22,28 @@ static BOOL topology(Sample *s) {
     if (!data) return FALSE;
     DWORD used = 0;
     BOOL valid = GetSystemCpuSetInformation((void *)data, bytes, &used, GetCurrentProcess(), 0) && used <= bytes;
-    BOOL seen[LANES] = {0};
     for (DWORD i = 0; valid && i < used;) {
         SYSTEM_CPU_SET_INFORMATION *r = (void *)(data + i);
         if (used-i < 8 || r->Size < 8 || r->Size > used-i) { valid = FALSE; break; }
         if (r->Type == CpuSetInformation) {
-            if (r->Size < sizeof(*r) || r->CpuSet.Group || r->CpuSet.LogicalProcessorIndex >= LANES ||
-                r->CpuSet.CoreIndex >= LANES) { valid = FALSE; break; }
+            if (r->Size < sizeof(*r) || r->CpuSet.Group || r->CpuSet.LogicalProcessorIndex >= LANES) { valid = FALSE; break; }
             int cpu = r->CpuSet.LogicalProcessorIndex, core = r->CpuSet.CoreIndex;
             if (s->lane[cpu].present) { valid = FALSE; break; }
             s->lane[cpu] = (Lane){r->CpuSet.Id, (BYTE)core, r->CpuSet.EfficiencyClass, TRUE,
                                   !r->CpuSet.Parked && !r->CpuSet.Allocated};
-            if (!seen[core]) { seen[core] = TRUE; s->cores++; }
         }
         i += r->Size;
     }
     free(data);
-    for (int i=0; i<s->cores; ++i) if (!seen[i]) valid=FALSE;
+    /* CoreIndex identifies siblings but may be sparse, especially in VMs.
+       Core Temp channels use physical cores in logical-processor order. */
+    int channel[256];
+    for (size_t i=0;i<256;i++) channel[i]=-1;
+    for (int i=0;i<LANES;i++) if (s->lane[i].present) {
+        int core=s->lane[i].core;
+        if (channel[core]<0) channel[core]=s->cores++;
+        s->lane[i].core=(BYTE)channel[core];
+    }
     return valid && s->cores >= 2;
 }
 
@@ -83,7 +88,7 @@ BOOL read_sample(Sample *s, wchar_t *status, size_t capacity) {
     return TRUE;
 }
 
-int cooler_lane(const Sample *s, int from) {
+int cooler_allowed(const Sample *s, int from, DWORD_PTR mask) {
     const Lane src = s->lane[from];
     if (!src.present || !src.available || s->temp[src.core]<HOT_C) return -1;
     BOOL classes[256]={0};
@@ -96,10 +101,14 @@ int cooler_lane(const Sample *s, int from) {
     if (count>=3 && src.tier==highest) return -1;
     for (int i=0;i<LANES;i++) {
         Lane d=s->lane[i];
-        if (!d.present || !d.available || d.core==src.core || d.tier!=src.tier) continue;
+        if (!(mask & ((DWORD_PTR)1<<i)) || !d.present || !d.available || d.core==src.core || d.tier!=src.tier) continue;
         if (s->temp[d.core]>s->temp[src.core]-GAP_C || s->temp[d.core]>=HOT_C || s->load[d.core]>45) continue;
         if (best<0 || s->temp[d.core]<s->temp[s->lane[best].core] ||
             (s->temp[d.core]==s->temp[s->lane[best].core] && s->load[d.core]<s->load[s->lane[best].core])) best=i;
     }
     return best;
+}
+
+int cooler_lane(const Sample *s, int from) {
+    return cooler_allowed(s,from,~(DWORD_PTR)0);
 }

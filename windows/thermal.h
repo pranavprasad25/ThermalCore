@@ -32,6 +32,7 @@ typedef struct {
     ULONGLONG duration;
 } Candidate;
 BOOL read_sample(Sample *s, wchar_t *status, size_t capacity);
+int cooler_allowed(const Sample *s, int from, DWORD_PTR mask);
 int cooler_lane(const Sample *s, int from);
 DWORD sample_switches(const Sample *s, HANDLE quit, Candidate *winner, DWORD watch, int destination, BOOL *observed);
 void schedule_hotspot(const Sample *s, HANDLE quit, wchar_t *message, size_t capacity, int *source, int *destination);

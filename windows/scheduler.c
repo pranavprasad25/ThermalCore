@@ -47,8 +47,8 @@ void schedule_hotspot(const Sample *s, HANDLE quit, wchar_t *message, size_t cap
         !GetThreadSelectedCpuSets(thread,NULL,0,&selected) || selected ||
         !GetProcessDefaultCpuSets(process,NULL,0,&defaults) || defaults) goto done;
     if (!read_sample(&fresh,message,capacity)) goto done;
-    int target=cooler_lane(&fresh,best.source);
-    if (target<0 || !(affinity.Mask & process_mask & ((DWORD_PTR)1<<target))) goto done;
+    int target=cooler_allowed(&fresh,best.source,affinity.Mask & process_mask);
+    if (target<0) goto done;
     /* A preference keeps app affinity intact even if the monitor is interrupted.
        Windows may decline. Report a handoff only after observing the destination. */
     PROCESSOR_NUMBER requested={0,(BYTE)target,0}, previous,current;
