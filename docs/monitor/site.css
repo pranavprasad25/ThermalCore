@@ -44,21 +44,11 @@ h1 em { color: #376749; font-family: "Instrument Serif", Georgia, serif; font-we
 .scope small { display: block; }
 .readouts strong { display: block; font: 500 clamp(30px,3.7vw,52px)/1.2 var(--mono); letter-spacing: -.08em; }
 .readouts sup { font-size: .36em; vertical-align: super; letter-spacing: 0; }
-.source, #hot-point { color: var(--hot); fill: var(--hot); }
-.dest, #cool-point { color: var(--cool); fill: var(--cool); }
+.source { color: var(--hot); fill: var(--hot); }
+.dest { color: var(--cool); fill: var(--cool); }
 .direction { color: #9faf9f; }
-.graph { width: 100%; height: 108px; margin-top: 24px; display: block; }
-.grid { stroke: #38483e; fill: none; }
-.line { fill: none; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
-.hot { stroke: var(--hot); }
-.cool { stroke: var(--cool); }
-.cursor { stroke: #e8efe2; stroke-dasharray: 2 4; }
-.axis { margin-top: 3px; color: #acbaad; font-size: 10px; }
-.transport { margin-top: 22px; padding-top: 17px; border-top: 1px solid #405246; gap: 10px; }
-.transport small { color: #b5c1b5; margin-bottom: 3px; }
-.transport strong { font-size: 16px; }
-button { border: 1px solid #819486; background: transparent; color: #e3ece2; padding: 9px 12px; border-radius: 5px; cursor: pointer; font-weight: 600; }
-button:hover { background: #304b3b; }
+.model-copy { color: #d4ded5; line-height: 1.6; margin: 0 0 24px; }
+.policy { border-top: 1px solid #405246; padding-top: 20px; margin: 22px 0 0; font-size: 14px; }
 .guide { background: #eeefe6; padding-block: 56px 64px; border-block: 1px solid var(--rule); }
 .guide .eyebrow, .step { color: #49644f; }
 .guide .eyebrow { margin-bottom: 8px; }
@@ -85,7 +75,7 @@ footer { padding-block: 24px; color: var(--muted); font-size: 13px; }
 }
 @media (max-width: 390px) {
   .mast { min-height: 62px; }
-  nav { gap: 10px; }
+  nav { gap: 8px; font-size: 12px; }
   .readouts { gap: 6px; }
   .scope small { font-size: 11px; }
 }

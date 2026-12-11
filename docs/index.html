@@ -4,57 +4,49 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f6f6ef">
-  <meta name="description" content="Download ThermalCore for Windows. Watch per-core temperatures and follow a demo thread as it moves to a cooler core.">
+  <meta name="description" content="Download ThermalCore for Windows. Install the background thermal scheduler and follow automatic handoffs in the Windows tray.">
   <title>ThermalCore — Windows CPU monitor</title>
   <link rel="icon" href="monitor/thermalcore.ico">
   <link rel="stylesheet" href="monitor/site.css">
-  <script defer src="monitor/trace.js"></script>
 </head>
 <body>
 <header class="mast wrap">
   <a class="wordmark" href="./" aria-label="ThermalCore home"><img src="monitor/thermalcore.ico" width="37" height="37" alt="">ThermalCore</a>
-  <nav aria-label="Main navigation"><a href="#guide">Setup guide</a><a href="https://github.com/pranavprasad25/ThermalCore">GitHub ↗</a></nav>
+  <nav aria-label="Main navigation"><a href="#guide">Setup guide</a><a href="#model">What is ThermalCore?</a></nav>
 </header>
 <main>
   <section class="hero wrap" aria-labelledby="title">
     <div class="intro">
-      <p class="eyebrow"><span class="indicator"></span>Windows x64 · Portable monitor</p>
+      <p class="eyebrow"><span class="indicator"></span>Windows x64 · Background scheduler</p>
       <h1 id="title">See the heat.<br><em>Follow the<br> thread.</em></h1>
-      <p class="lede">Watch per-core temperatures from your Windows tray. Open the floating monitor to see a demo thread move from a hot core to a cooler one in the same class.</p>
-      <a class="primary" href="https://github.com/pranavprasad25/ThermalCore/releases/download/monitor-6fc1c94/ThermalCore-Windows.zip"><span aria-hidden="true">↓</span> Download for Windows</a>
-      <p class="filemeta">Portable ZIP <i> / </i> 11.8 MiB <i> / </i> <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/monitor-6fc1c94">Release &amp; checksum ↗</a></p>
+      <p class="lede">ThermalCore watches your CPU while you work. When a core gets hot, it asks Windows to move a busy app thread to a cooler core of the same class. Click the tray icon to see live temperatures and the last confirmed handoff.</p>
+      <a class="primary" href="https://github.com/pranavprasad25/ThermalCore/releases/download/monitor-v2.0.0/ThermalCore-Windows.zip"><span aria-hidden="true">↓</span> Download for Windows</a>
+      <p class="filemeta">Windows setup ZIP <i> / </i> <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/monitor-v2.0.0">Release &amp; checksum ↗</a></p>
     </div>
-    <article class="scope" aria-labelledby="scope-title">
-      <div class="scope-top"><span class="scope-brand"><span aria-hidden="true">▥</span> THERMALCORE</span><span>RECORDED TRACE</span></div>
+    <article class="scope" id="model" aria-labelledby="scope-title">
+      <div class="scope-top"><span class="scope-brand">THERMALCORE</span><span>SCHEDULING POLICY</span></div>
       <div class="scope-inner">
-        <p class="eyebrow">Thermal telemetry</p>
-        <h2 id="scope-title">Core handoff</h2>
+        <p class="eyebrow">How it works</p><h2 id="scope-title">What is ThermalCore?</h2>
+        <p class="model-copy">A rule-based thermal scheduler for Windows. It samples per-core temperatures in the background and briefly checks which app thread is running when a core gets hot.</p>
         <div class="readouts">
-          <div class="source"><small>● &nbsp;CPU 6 · Source</small><strong><span id="source">67.5</span><sup> °C</sup></strong></div>
+          <div class="source"><small>Hot-core trigger</small><strong>75<sup> °C</sup></strong></div>
           <span class="direction" aria-hidden="true">→</span>
-          <div class="dest"><small>◆ &nbsp;CPU 10 · Destination</small><strong><span id="dest">52.5</span><sup> °C</sup></strong></div>
+          <div class="dest"><small>Minimum difference</small><strong>6<sup> °C</sup></strong></div>
         </div>
-        <svg class="graph" viewBox="0 0 400 110" role="img" aria-labelledby="plot-title" preserveAspectRatio="none">
-          <title id="plot-title">Seven temperature samples. CPU 6 peaks at 67.5 °C at handoff while CPU 10 reads 52.5 °C.</title>
-          <path class="grid" d="M0 15H400 M0 55H400 M0 95H400 M10 0V110 M73 0V110 M137 0V110 M200 0V110 M263 0V110 M327 0V110 M390 0V110"/>
-          <path class="line hot" d="M10 37.5 L73 47.5 L137 47.5 L200 32.5 L263 27.5 L327 22.5 L390 47.5"/>
-          <path class="line cool" d="M10 87.5 L73 87.5 L137 82.5 L200 82.5 L263 82.5 L327 97.5 L390 87.5"/>
-          <g id="marker" transform="translate(327 0)"><path class="cursor" d="M0 0V110"/><circle id="hot-point" cy="22.5" r="4"/><circle id="cool-point" cy="97.5" r="4"/></g>
-        </svg>
-        <div class="axis"><span>1.1 s</span><span>Elapsed time</span><span>7.7 s</span></div>
-        <div class="transport"><div><small>Worker placement</small><strong id="decision">CPU 6 → CPU 10</strong></div><button id="replay" type="button" hidden>▶ &nbsp; Replay trace</button></div>
+        <p class="model-copy policy">A destination must be below 75 °C, at most 45% loaded and in the same core class. The panel reports a handoff once Windows observes the thread on that CPU.</p>
       </div>
     </article>
   </section>
   <section class="guide" id="guide" aria-labelledby="guide-title"><div class="wrap">
     <p class="eyebrow">Setup guide</p><h2 id="guide-title">From download to first reading.</h2>
     <div class="steps">
-      <article><span class="step">01 / Download</span><h3>Extract the ZIP</h3><p>Download the Windows ZIP above. Right-click it, choose <b>Extract All</b>, and keep <code>ThermalCore.exe</code> beside the <code>monitor</code> folder.</p></article>
-      <article><span class="step">02 / Sensors</span><h3>Start Core Temp</h3><p>Install and run <a href="https://www.alcpu.com/CoreTemp/">64-bit Core Temp ↗</a> (1.21 or later). Enable absolute per-core temperatures. Leave it running for live readings.</p></article>
-      <article><span class="step">03 / Monitor</span><h3>Open the tray icon</h3><p>Double-click <code>ThermalCore.exe</code> once. Open the taskbar’s <b>^</b> menu and click the thermometer-chip icon. Choose <b>Run handoff demo</b> in the floating panel.</p></article>
+      <article><span class="step">01 / Download</span><h3>Extract the ZIP</h3><p>Download the Windows ZIP above. Right-click it, choose <b>Extract All</b>, and open the extracted folder. Quit any older portable ThermalCore tray app before setup.</p></article>
+      <article><span class="step">02 / Sensors</span><h3>Start Core Temp</h3><p>Install and run <a href="https://www.alcpu.com/CoreTemp/">64-bit Core Temp ↗</a> (1.21 or later). Enable absolute per-core temperatures and set Core Temp to start with Windows so readings are available after sign-in.</p></article>
+      <article><span class="step">03 / Monitor</span><h3>Run Setup.cmd</h3><p>Double-click <code>Setup.cmd</code> and approve Windows Installer. ThermalCore starts in the tray and launches at future sign-ins. Click its thermometer-chip icon under <b>^</b> to open the top-right panel.</p></article>
     </div>
-    <details><summary>What happens during the demo?</summary><p>The monitor calibrates the sensors and runs a SHA-256 worker. Orange marks its source core. Teal marks the destination once the thread arrives. The worker stays put if no cooler core has enough capacity. The live Windows demo requires a single processor group and socket and two eligible physical cores in the same class.</p></details>
-    <details><summary>How do I return to the background or quit?</summary><p>Close the floating window to stop the demo and release the panel’s memory. ThermalCore keeps one tray icon. Right-click it and choose <b>Quit ThermalCore</b> to exit. You can hide Core Temp’s separate per-core icons in its notification area settings.</p></details>
+    <details><summary>When does automatic scheduling run?</summary><p>While your PC is awake and you are signed in, even with the panel closed. ThermalCore waits for Core Temp if sensors are unavailable. It respects app affinity and explicit CPU sets. If the destination is busy or Windows keeps the thread in place, monitoring continues.</p></details>
+    <details><summary>Which cores are eligible?</summary><p>Live scheduling requires one socket and one processor group with matching per-core sensors. A performance-core thread can move to another performance core, and an efficiency-core thread to another efficiency core. On systems reporting three or more classes, ThermalCore leaves the highest tier alone.</p></details>
+    <details><summary>How do I stop or uninstall ThermalCore?</summary><p>Right-click the tray icon and choose <b>Quit ThermalCore</b> to stop for this session. To remove the app, its sign-in entry and trace service, quit the tray app and uninstall ThermalCore from Windows Settings under <b>Apps → Installed apps</b>.</p></details>
   </div></section>
 </main>
 <footer class="wrap"><b>ThermalCore</b><a href="https://github.com/pranavprasad25/ThermalCore">Source on GitHub ↗</a></footer>

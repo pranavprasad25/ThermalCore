@@ -1,0 +1,66 @@
+#include "thermal.h"
+
+static BOOL same_login(HANDLE process) {
+    HANDLE own=NULL, other=NULL;
+    DWORD bytes;
+    BOOL ok=OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&own) &&
+            OpenProcessToken(process,TOKEN_QUERY,&other);
+    /* UAC linked tokens can have different logon LUIDs. Compare user SIDs
+       plus the interactive session so ordinary desktop apps are eligible. */
+    if (ok) {
+        union { TOKEN_USER user; BYTE buf[sizeof(TOKEN_USER)+SECURITY_MAX_SID_SIZE]; } x,y;
+        ok=GetTokenInformation(own,TokenUser,&x,sizeof(x),&bytes) &&
+           GetTokenInformation(other,TokenUser,&y,sizeof(y),&bytes) && EqualSid(x.user.User.Sid,y.user.User.Sid);
+    }
+    if (own) CloseHandle(own);
+    if (other) CloseHandle(other);
+    return ok;
+}
+
+void schedule_hotspot(const Sample *s, HANDLE quit, wchar_t *message, size_t capacity, int *source, int *destination) {
+    Candidate best={0};
+    BOOL seen=FALSE;
+    FILETIME capture_start;
+    GetSystemTimeAsFileTime(&capture_start);
+    DWORD error=sample_switches(s,quit,&best,0,-1,&seen);
+    if (error) {
+        swprintf(message,capacity,L"Scheduler trace unavailable (Windows %lu). Run the ZIP setup.",error);
+        return;
+    }
+    swprintf(message,capacity,L"Hot core detected. Waiting for eligible app activity.");
+    if (!best.thread || WaitForSingleObject(quit,0)!=WAIT_TIMEOUT) return;
+    HANDLE thread=OpenThread(THREAD_QUERY_INFORMATION|THREAD_SET_INFORMATION,FALSE,best.thread);
+    if (!thread) return;
+    DWORD pid=GetProcessIdOfThread(thread), session, ours;
+    HANDLE process=NULL;
+    FILETIME created,exited,kernel,user;
+    GROUP_AFFINITY affinity;
+    ULONG selected,defaults;
+    DWORD_PTR process_mask,system_mask;
+    Sample fresh;
+    if (pid==GetCurrentProcessId() || !ProcessIdToSessionId(pid,&session) ||
+        !ProcessIdToSessionId(GetCurrentProcessId(),&ours) || session!=ours) goto done;
+    process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
+    if (!process || !same_login(process) || !GetThreadTimes(thread,&created,&exited,&kernel,&user) ||
+        CompareFileTime(&created,&capture_start)>0 || !GetThreadGroupAffinity(thread,&affinity) || affinity.Group ||
+        !GetProcessAffinityMask(process,&process_mask,&system_mask) ||
+        !GetThreadSelectedCpuSets(thread,NULL,0,&selected) || selected ||
+        !GetProcessDefaultCpuSets(process,NULL,0,&defaults) || defaults) goto done;
+    if (!read_sample(&fresh,message,capacity)) goto done;
+    int target=cooler_lane(&fresh,best.source);
+    if (target<0 || !(affinity.Mask & process_mask & ((DWORD_PTR)1<<target))) goto done;
+    /* A preference keeps app affinity intact even if the monitor is interrupted.
+       Windows may decline. Report a handoff only after observing the destination. */
+    PROCESSOR_NUMBER requested={0,(BYTE)target,0}, previous,current;
+    if (!SetThreadIdealProcessorEx(thread,&requested,&previous)) goto done;
+    error=sample_switches(&fresh,quit,NULL,best.thread,target,&seen);
+    if (GetThreadIdealProcessorEx(thread,&current) && current.Group==0 && current.Number==target)
+        SetThreadIdealProcessorEx(thread,&previous,NULL);
+    if (!error && seen) {
+        *source=fresh.lane[best.source].core; *destination=fresh.lane[target].core;
+        swprintf(message,capacity,L"Observed thread %lu (PID %lu): CPU %d to CPU %d",best.thread,pid,best.source,target);
+    } else swprintf(message,capacity,L"Requested CPU %d for thread %lu. Placement unconfirmed.",target,best.thread);
+done:
+    if (process) CloseHandle(process);
+    CloseHandle(thread);
+}
