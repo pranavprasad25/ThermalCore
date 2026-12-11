@@ -27,6 +27,7 @@ static DWORD WINAPI monitor(void *arg) {
     View next={0};
     next.source=next.destination=-1;
     HeatHistory history={0};
+    Placement placement={0};
     ULONGLONG retry=0, next_alert=0, check_service=0;
     BOOL alerted=FALSE;
     while (WaitForSingleObject(quit,0)==WAIT_TIMEOUT) {
@@ -37,20 +38,22 @@ static DWORD WINAPI monitor(void *arg) {
             check_service=now+60000;
         }
         uint64_t ready=sustained_heat(&history,next.valid ? &next.sample : NULL,now);
+        update_placement(&placement,next.valid ? &next.sample : NULL,now);
         if (!history.tracking) alerted=FALSE;
         if (next.valid) {
-            uint64_t eligible=0;
-            for (int i=0;i<LANES;i++) {
-                uint64_t bit=UINT64_C(1)<<i;
-                if ((ready & bit) && cooler_lane(&next.sample,i)>=0) eligible|=bit;
-            }
+            uint64_t eligible=hotspot_lanes(&next.sample,ready);
             if (ready && !alerted && now>=next_alert) {
                 PostMessageW(window,HEAT_ALERT,0,0);
                 alerted=TRUE; next_alert=now+60000;
             }
-            if (eligible && now>=retry) {
+            if (placement.active) {
+                int a=placement.source.core,b=placement.target.core;
+                swprintf(next.status,180,L"%ls. Core %d %.1f → %.1f °C. Core %d %.1f → %.1f °C.",
+                         placement.confirmed ? L"Observed handoff" : L"Placement unconfirmed",
+                         a,placement.source_c,next.sample.temp[a],b,placement.target_c,next.sample.temp[b]);
+            } else if (eligible && now>=retry) {
                 int from=-1,to=-1;
-                schedule_hotspot(&next.sample,&history,eligible,quit,next.status,180,&from,&to);
+                schedule_hotspot(&next.sample,&history,&placement,eligible,quit,next.status,180,&from,&to);
                 retry=GetTickCount64()+RETRY_MS;
                 if (from>=0) {
                     SYSTEMTIME t; GetLocalTime(&t);
@@ -58,13 +61,15 @@ static DWORD WINAPI monitor(void *arg) {
                     swprintf(next.last,180,L"%02d:%02d:%02d  %ls",t.wHour,t.wMinute,t.wSecond,next.status);
                 }
             } else if (ready && !eligible) wcscpy(next.status,L"Sustained heat. No cooler same-class destination available.");
-            else if (!ready && history.tracking) wcscpy(next.status,L"Above 85 °C. Checking for 7 seconds of sustained heat.");
-            else if (!ready) wcscpy(next.status,L"Monitoring every 2 s. Trigger: above 85 °C for 7 s.");
+            else if (eligible) wcscpy(next.status,L"Hotspot detected. Waiting for the placement cooldown.");
+            else if (!ready && history.tracking) wcscpy(next.status,L"Checking whether heat and CPU load persist for 7 seconds.");
+            else if (!ready) wcscpy(next.status,L"Monitoring core temperatures, load and clock speeds.");
         }
         EnterCriticalSection(&lock); live=next; LeaveCriticalSection(&lock);
         if (IsWindowVisible(window)) PostMessageW(window,REFRESH,0,0);
-        if (WaitForSingleObject(quit,history.tracking ? HOT_SAMPLE_MS : SAMPLE_MS)!=WAIT_TIMEOUT) break;
+        if (WaitForSingleObject(quit,history.tracking || placement.thread ? HOT_SAMPLE_MS : SAMPLE_MS)!=WAIT_TIMEOUT) break;
     }
+    update_placement(&placement,NULL,GetTickCount64());
     return 0;
 }
 
@@ -164,7 +169,7 @@ static LRESULT CALLBACK dispatch(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         NOTIFYICONDATAW alert=icon;
         alert.uFlags=NIF_INFO; alert.dwInfoFlags=NIIF_WARNING;
         wcscpy(alert.szInfoTitle,L"ThermalCore: sustained CPU heat");
-        wcscpy(alert.szInfo,L"A core has been above 85 °C for 7 seconds. Open the monitor for placement status.");
+        wcscpy(alert.szInfo,L"A busy core has met the heat and load criteria for 7 seconds. Open the monitor for placement status.");
         Shell_NotifyIconW(NIM_MODIFY,&alert);
         return 0;
     }
