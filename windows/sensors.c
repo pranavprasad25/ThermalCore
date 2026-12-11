@@ -15,13 +15,18 @@ typedef struct { CoreTemp base; DWORD tdp[128]; float watts[128], ratio[256]; } 
 
 static BOOL topology(Sample *s) {
     if (GetActiveProcessorGroupCount() != 1) return FALSE;
-    DWORD bytes = 0;
-    GetSystemCpuSetInformation(NULL, 0, &bytes, GetCurrentProcess(), 0);
-    if (!bytes || bytes > 1024 * 1024) return FALSE;
-    BYTE *data = calloc(1, bytes);
-    if (!data) return FALSE;
+    SYSTEM_CPU_SET_INFORMATION local[LANES];
+    DWORD bytes=sizeof(local);
+    BYTE *data=(BYTE *)local;
     DWORD used = 0;
-    BOOL valid = GetSystemCpuSetInformation((void *)data, bytes, &used, GetCurrentProcess(), 0) && used <= bytes;
+    BOOL valid=GetSystemCpuSetInformation(local,bytes,&used,GetCurrentProcess(),0);
+    if (!valid && GetLastError()==ERROR_INSUFFICIENT_BUFFER && used>bytes && used<=1024*1024) {
+        bytes=used;
+        data=malloc(bytes);
+        if (!data) return FALSE;
+        valid=GetSystemCpuSetInformation((void *)data,bytes,&used,GetCurrentProcess(),0);
+    }
+    valid=valid && used<=bytes;
     for (DWORD i = 0; valid && i < used;) {
         SYSTEM_CPU_SET_INFORMATION *r = (void *)(data + i);
         if (used-i < 8 || r->Size < 8 || r->Size > used-i) { valid = FALSE; break; }
@@ -34,7 +39,7 @@ static BOOL topology(Sample *s) {
         }
         i += r->Size;
     }
-    free(data);
+    if (data!=(BYTE *)local) free(data);
     /* CoreIndex identifies siblings but may be sparse, especially in VMs.
        Core Temp channels use physical cores in logical-processor order. */
     int channel[256];
@@ -88,21 +93,49 @@ BOOL read_sample(Sample *s, wchar_t *status, size_t capacity) {
     return TRUE;
 }
 
-int cooler_allowed(const Sample *s, int from, DWORD_PTR mask) {
-    const Lane src = s->lane[from];
-    if (!src.present || !src.available || s->temp[src.core]<HOT_C) return -1;
+static int excluded_tier(const Sample *s) {
     BOOL classes[256]={0};
-    int count=0, highest=0, best=-1;
+    int count=0, highest=-1;
     for (int i=0;i<LANES;i++) if (s->lane[i].present) {
         int c=s->lane[i].tier;
         if (!classes[c]) { classes[c]=TRUE; count++; }
         if (c>highest) highest=c;
     }
-    if (count>=3 && src.tier==highest) return -1;
+    return count>=3 ? highest : -1;
+}
+
+BOOL same_lane(Lane a,Lane b) {
+    return a.present && b.present && a.set_id==b.set_id && a.core==b.core && a.tier==b.tier;
+}
+
+uint64_t sustained_heat(HeatHistory *h,const Sample *s,ULONGLONG now) {
+    if (!s || now<h->last || now-h->last>MAX_SAMPLE_GAP_MS) h->tracking=0;
+    h->last=now;
+    if (!s) return 0;
+    int excluded=excluded_tier(s);
+    uint64_t tracking=0, ready=0;
+    for (int i=0;i<LANES;i++) {
+        Lane lane=s->lane[i];
+        if (!lane.present || !lane.available || lane.tier==excluded || s->temp[lane.core]<=HOT_C) continue;
+        uint64_t bit=UINT64_C(1)<<i;
+        tracking|=bit;
+        if (!(h->tracking & bit) || !same_lane(h->identity[i],lane)) h->since[i]=now;
+        h->identity[i]=lane;
+        if (now-h->since[i]>=DWELL_MS) ready|=bit;
+    }
+    h->tracking=tracking;
+    return ready;
+}
+
+int cooler_allowed(const Sample *s, int from, DWORD_PTR mask) {
+    if (from<0 || from>=LANES) return -1;
+    const Lane src = s->lane[from];
+    if (!src.present || !src.available || s->temp[src.core]<=HOT_C || src.tier==excluded_tier(s)) return -1;
+    int best=-1;
     for (int i=0;i<LANES;i++) {
         Lane d=s->lane[i];
         if (!(mask & ((DWORD_PTR)1<<i)) || !d.present || !d.available || d.core==src.core || d.tier!=src.tier) continue;
-        if (s->temp[d.core]>s->temp[src.core]-GAP_C || s->temp[d.core]>=HOT_C || s->load[d.core]>45) continue;
+        if (s->temp[d.core]>s->temp[src.core]-GAP_C || s->temp[d.core]>=DEST_LIMIT_C || s->load[d.core]>45) continue;
         if (best<0 || s->temp[d.core]<s->temp[s->lane[best].core] ||
             (s->temp[d.core]==s->temp[s->lane[best].core] && s->load[d.core]<s->load[s->lane[best].core])) best=i;
     }

@@ -12,8 +12,13 @@
 #include <stdio.h>
 #include <wchar.h>
 #define LANES 64
-#define HOT_C 75.0f
-#define GAP_C 6.0f
+#define HOT_C 90
+#define DEST_LIMIT_C 85
+#define GAP_C 8
+#define SAMPLE_MS 2000
+#define DWELL_MS 10000
+#define MAX_SAMPLE_GAP_MS 3500
+#define RETRY_MS 30000
 typedef struct {
     ULONG set_id;
     BYTE core, tier;
@@ -27,6 +32,14 @@ typedef struct {
     int cores;
 } Sample;
 typedef struct {
+    ULONGLONG last, since[LANES];
+    uint64_t tracking;
+    Lane identity[LANES];
+} HeatHistory;
+/* Passing NULL breaks continuity for every sensor. Returns eligible source lanes. */
+uint64_t sustained_heat(HeatHistory *history, const Sample *s, ULONGLONG now);
+BOOL same_lane(Lane a, Lane b);
+typedef struct {
     DWORD thread;
     int source, destination;
     ULONGLONG duration;
@@ -34,5 +47,7 @@ typedef struct {
 BOOL read_sample(Sample *s, wchar_t *status, size_t capacity);
 int cooler_allowed(const Sample *s, int from, DWORD_PTR mask);
 int cooler_lane(const Sample *s, int from);
-DWORD sample_switches(const Sample *s, HANDLE quit, Candidate *winner, DWORD watch, int destination, BOOL *observed);
-void schedule_hotspot(const Sample *s, HANDLE quit, wchar_t *message, size_t capacity, int *source, int *destination);
+BOOL trace_installed(void);
+DWORD sample_switches(uint64_t hot, HANDLE quit, Candidate *winner, DWORD watch, int destination, BOOL *observed);
+void schedule_hotspot(const Sample *s, HeatHistory *history, uint64_t hot, HANDLE quit,
+                      wchar_t *message, size_t capacity, int *source, int *destination);

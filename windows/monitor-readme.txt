@@ -9,17 +9,20 @@ ThermalCore for Windows x64
    The floating panel opens in the top-right corner. Close it to keep monitoring.
 
 ThermalCore samples temperatures in the background while you are signed in
-and your PC is awake. At 75 C or higher it looks for a busy app thread on the
-hot core. It asks Windows to move the thread to a physical core of the same
-class which is at least 6 C cooler, below 75 C and at most 45% loaded.
+and your PC is awake. It samples every 2 seconds. If the same core stays above
+90 C for 10 seconds, it alerts and looks for a busy app thread there. Cooling,
+missing readings, or a sampling gap longer than 3.5 seconds restart the timer.
+It rechecks the source, then asks Windows to move the thread to a different
+core of the same class, at least 8 C cooler, below 85 C and at most 45% loaded.
 The panel records a handoff when Windows observes the thread on that CPU.
 If there is no suitable destination or Windows declines, the app keeps watching.
 
 Live scheduling requires one socket and processor group, matching per-core
 sensors, and at least two available cores of the same class. The highest
 tier on systems with three or more classes is excluded. ThermalCore respects
-app affinity and explicit CPU sets. The Windows trace service captures short
-samples in memory and returns observations for the calling user's session.
+app affinity and explicit CPU sets. The Windows trace service starts on demand,
+captures short samples in memory and exits after 60 idle seconds. Placement
+attempts are at least 30 seconds apart.
 
 Right-click the tray icon and choose Quit ThermalCore to stop for this session.
 To remove the app and trace service, quit the tray and uninstall ThermalCore

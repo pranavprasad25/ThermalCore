@@ -11,11 +11,15 @@ ThermalCore is a Windows x64 background scheduler that watches per-core temperat
 
 ## How automatic scheduling works
 
-When a physical core reaches **75 °C**, ThermalCore briefly samples Windows scheduler events to identify a busy app thread on that core. It looks for a different physical core in the **same Windows efficiency class** that is at least **6 °C cooler**, below **75 °C**, and at most **45% loaded**.
+The tray samples live temperatures every **2 seconds**. A core must stay **above 90 °C for 10 seconds** before ThermalCore alerts and looks for a busy app thread there. A reading at or below 90 °C, an invalid sample, or a gap longer than 3.5 seconds restarts the timer. Each source has its own timer.
+
+ThermalCore checks the source again after identifying the thread. The destination must be a different available physical core in the **same Windows efficiency class**, at least **8 °C cooler**, **below 85 °C**, and **at most 45% loaded**. Attempts are spaced at least 30 seconds apart. Sustained heat is a scheduling signal. Temperature alone cannot predict every laptop hang.
 
 ThermalCore respects the app’s CPU affinity and explicit CPU sets. Windows makes the placement decision. The panel records a handoff only after Windows observes the thread running on the destination CPU. If no core qualifies, ThermalCore keeps watching.
 
 Live scheduling requires one socket, one processor group, matching per-core sensors, and two eligible physical cores in the same class. On systems with three or more classes, ThermalCore leaves the highest tier alone.
+
+The tray keeps a fixed amount of thermal history and only refreshes the panel while visible. The trace service starts on demand when a qualified source has a destination, then exits after 60 idle seconds. To measure background use with the panel closed, run `./windows/measure-background.ps1 -TrayProcessId (Get-Process ThermalCore).Id` in PowerShell. It reports working set, private committed memory and CPU for the tray and Core Temp separately.
 
 ## Run the ThermoShift simulator or development tests
 

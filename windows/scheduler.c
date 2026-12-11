@@ -17,18 +17,20 @@ static BOOL same_login(HANDLE process) {
     return ok;
 }
 
-void schedule_hotspot(const Sample *s, HANDLE quit, wchar_t *message, size_t capacity, int *source, int *destination) {
+void schedule_hotspot(const Sample *s, HeatHistory *history,uint64_t hot,HANDLE quit,
+                      wchar_t *message,size_t capacity,int *source,int *destination) {
     Candidate best={0};
     BOOL seen=FALSE;
     FILETIME capture_start;
     GetSystemTimeAsFileTime(&capture_start);
-    DWORD error=sample_switches(s,quit,&best,0,-1,&seen);
+    DWORD error=sample_switches(hot,quit,&best,0,-1,&seen);
     if (error) {
         swprintf(message,capacity,L"Scheduler trace unavailable (Windows %lu). Run the ZIP setup.",error);
         return;
     }
     swprintf(message,capacity,L"Hot core detected. Waiting for eligible app activity.");
-    if (!best.thread || WaitForSingleObject(quit,0)!=WAIT_TIMEOUT) return;
+    if (!best.thread || best.source<0 || best.source>=LANES ||
+        !(hot & (UINT64_C(1)<<best.source)) || WaitForSingleObject(quit,0)!=WAIT_TIMEOUT) return;
     HANDLE thread=OpenThread(THREAD_QUERY_INFORMATION|THREAD_SET_INFORMATION,FALSE,best.thread);
     if (!thread) return;
     DWORD pid=GetProcessIdOfThread(thread), session, ours;
@@ -46,14 +48,23 @@ void schedule_hotspot(const Sample *s, HANDLE quit, wchar_t *message, size_t cap
         !GetProcessAffinityMask(process,&process_mask,&system_mask) ||
         !GetThreadSelectedCpuSets(thread,NULL,0,&selected) || selected ||
         !GetProcessDefaultCpuSets(process,NULL,0,&defaults) || defaults) goto done;
-    if (!read_sample(&fresh,message,capacity)) goto done;
+    BOOL valid=read_sample(&fresh,message,capacity);
+    uint64_t ready=sustained_heat(history,valid ? &fresh : NULL,GetTickCount64());
+    if (!valid) goto done;
+    if (!(ready & (UINT64_C(1)<<best.source)) || !same_lane(s->lane[best.source],fresh.lane[best.source])) {
+        swprintf(message,capacity,L"Source no longer meets the sustained heat rule.");
+        goto done;
+    }
     int target=cooler_allowed(&fresh,best.source,affinity.Mask & process_mask);
-    if (target<0) goto done;
+    if (target<0) {
+        swprintf(message,capacity,L"No cooler same-class core within this thread's allowed CPUs.");
+        goto done;
+    }
     /* A preference keeps app affinity intact even if the monitor is interrupted.
        Windows may decline. Report a handoff only after observing the destination. */
     PROCESSOR_NUMBER requested={0,(BYTE)target,0}, previous,current;
     if (!SetThreadIdealProcessorEx(thread,&requested,&previous)) goto done;
-    error=sample_switches(&fresh,quit,NULL,best.thread,target,&seen);
+    error=sample_switches(0,quit,NULL,best.thread,target,&seen);
     if (GetThreadIdealProcessorEx(thread,&current) && current.Group==0 && current.Number==target)
         SetThreadIdealProcessorEx(thread,&previous,NULL);
     if (!error && seen) {

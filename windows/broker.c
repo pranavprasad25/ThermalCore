@@ -133,7 +133,8 @@ static BOOL accept_client(HANDLE pipe) {
         if (error==ERROR_PIPE_CONNECTED) ok=TRUE;
         else if (error==ERROR_IO_PENDING) {
             HANDLE handles[]={shutdown_event,ov.hEvent};
-            if (WaitForMultipleObjects(2,handles,FALSE,INFINITE)!=WAIT_OBJECT_0+1) CancelIoEx(pipe,&ov);
+            /* Release the entire broker working set after a minute without clients. */
+            if (WaitForMultipleObjects(2,handles,FALSE,60000)!=WAIT_OBJECT_0+1) CancelIoEx(pipe,&ov);
             DWORD bytes; ok=GetOverlappedResult(pipe,&ov,&bytes,TRUE);
         }
     }
