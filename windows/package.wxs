@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="ThermalCore" Manufacturer="ThermalCore" Version="2.1.1" UpgradeCode="18C76108-DDF3-4F25-8B6C-E8132B8195C7" Scope="perMachine">
+  <Package Name="ThermalCore" Manufacturer="ThermalCore" Version="2.2.0" UpgradeCode="18C76108-DDF3-4F25-8B6C-E8132B8195C7" Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer ThermalCore version is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="ProgramFiles64Folder">
