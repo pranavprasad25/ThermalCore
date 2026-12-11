@@ -25,13 +25,15 @@ jobs:
             throw "Installer returned $($install.ExitCode)"
           }
           try {
-            if ((Get-Service ThermalCoreTrace).Status -ne 'Running') { throw 'Service did not start.' }
+            $service = Get-Service ThermalCoreTrace
+            if ($service.StartType -ne 'Manual' -or $service.Status -ne 'Stopped') { throw 'Broker must be dormant at install.' }
             $startup = (Get-ItemProperty 'HKLM:/Software/Microsoft/Windows/CurrentVersion/Run').ThermalCore
             if (!(Test-Path -LiteralPath $startup.Trim('"'))) { throw 'Missing sign-in launcher.' }
             gcc -std=c11 -Os -Wall -Wextra -Werror windows/test-monitor.c windows/sensors.c windows/scheduler.c windows/client.c -ladvapi32 -o "$root/check.exe"
             if ($LASTEXITCODE) { throw 'Check compilation failed.' }
             & "$root/check.exe"
             if ($LASTEXITCODE) { throw "Handoff verification returned $LASTEXITCODE" }
+            (Get-Service ThermalCoreTrace).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(75))
           } finally {
             $remove = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
             if ($remove.ExitCode) { throw "Uninstall returned $($remove.ExitCode)" }
