@@ -25,11 +25,11 @@ def verification_pairs(processors):
             yield group[index], group[(index + 1) % len(group)]
 
 
-def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True):
+def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True, hash_rates=None):
     """Return calibrated logical lanes and their Core Temp channel ordinals."""
     def confirm(first, second):
         for a, b in ((first, second), (second, first)):
-            if verify_mapping(hardware, (a.logical, b.logical), None, same_class=False) == 0:
+            if verify_mapping(hardware, (a.logical, b.logical), None, same_class=False, hash_rates=hash_rates) == 0:
                 return True
         return False
 
