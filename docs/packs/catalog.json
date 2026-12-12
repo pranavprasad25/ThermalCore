@@ -4,6 +4,11 @@
       "number": 1,
       "file": "thermalcore-pack-1.zip",
       "sha256": "ef5213649394bf6908d7557573f055f3d312e8eca77357b9b40f4861fd1febcc"
+    },
+    {
+      "number": 2,
+      "file": "thermalcore-pack-2.zip",
+      "sha256": "1fa2fd51c44a68c6e70b02effbfdc0337cf74f19a318434aa8ea16394b19a216"
     }
   ],
   "versions": [

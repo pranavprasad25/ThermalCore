@@ -21,7 +21,7 @@
       <h1 id="title">CPU temperatures<br><em>and thread placement.</em></h1>
       <p class="lede">ThermalCore shows which physical cores are hot, which are busy and how fast they are running. On supported Intel systems it can give a busy thread a temporary preference for a cooler core. One tray logo opens the monitor and its controls.</p>
       <!-- current-pack -->
-<a class="primary" href="packs/thermalcore-pack-1.zip">Download Windows pack 1</a>
+<a class="primary" href="packs/thermalcore-pack-2.zip">Download Windows pack 2</a>
 <p class="filemeta">Full Windows x64 installer · <a href="packs/catalog.json">SHA-256 checksums</a></p>
 <!-- /current-pack -->
     </div>
@@ -47,7 +47,7 @@
       <article><span class="step">Monitor</span><h3>Click the ThermalCore logo</h3><p>Choose <b>Yes</b> to start reading temperature, load and frequency. Closing the panel keeps monitoring active. <b>Stop monitoring</b> ends the session. The next start asks again.</p></article>
     </div>
     <details open><summary>When is this useful?</summary><p>Long builds, rendering and other CPU-heavy jobs can leave one physical core hot while another in the same class has spare capacity. The panel lets you inspect that imbalance, see whether Windows accepted a placement request, and watch both cores afterward. Changes in temperature and job time depend on your workload.</p></details>
-    <details><summary>What if a reading is unavailable?</summary><p>Pack 1 reads per-core temperatures from supported Intel digital sensors. Windows supplies load and frequency counters independently. A dash marks an unavailable measurement. Automatic placement pauses when a required reading is missing.</p></details>
+    <details><summary>What if a reading is unavailable?</summary><p>The monitor reads per-core temperatures from supported Intel digital sensors. Windows supplies load and frequency counters independently. A dash marks an unavailable measurement. Automatic placement pauses when a required reading is missing.</p></details>
     <details><summary>How do updates work?</summary><p>Click <b>Check for updates</b> at the bottom of the panel. It shows <b>New update available</b> when a newer pack is published. Each pack contains the full installer. Three or more packs can be grouped into a named version.</p></details>
     <details><summary>Which cores are eligible?</summary><p>Live scheduling requires one socket and one processor group with matching per-core sensors. A performance-core thread can move to another performance core, and an efficiency-core thread to another efficiency core. On systems reporting three or more classes, ThermalCore leaves the highest tier alone.</p></details>
     <details><summary>How do I stop or uninstall ThermalCore?</summary><p>Right-click the tray icon and choose <b>Quit ThermalCore</b> to stop for this session. To remove the app, its sign-in entry and trace service, quit the tray app and uninstall ThermalCore from Windows Settings under <b>Apps → Installed apps</b>.</p></details>
