@@ -21,9 +21,15 @@ try {
     if ((Get-FileHash $moduleZip).Hash -ne '09698897ce19b92f1043a2e322cfcf0b1fe823e0b576971b178a65244fb0af9d') { throw 'Sensor module checksum mismatch.' }
     Expand-Archive -LiteralPath $moduleZip -DestinationPath (Join-Path $build 'modules')
     Copy-Item (Join-Path $build 'modules/IntelMSR.bin') $build
+    $packHeader = (Get-Content -LiteralPath 'pack.h' -Raw).Trim()
+    if ($packHeader -notmatch '^#define THERMALCORE_PACK ([1-9][0-9]*)$' -or [int]$Matches[1] -gt 65535) {
+        throw 'Invalid pack number.'
+    }
+    $packNumber = [int]$Matches[1]
+    Set-Content -LiteralPath (Join-Path $package 'Pack.txt') -Value $packNumber -Encoding ascii
     Copy-Item (Join-Path $build 'modules/COPYING') (Join-Path $package 'PawnIO-Modules-LICENSE.txt')
     Invoke-WebRequest -UseBasicParsing -Uri 'https://codeload.github.com/namazso/PawnIO.Modules/zip/refs/tags/0.2.12' -OutFile (Join-Path $package 'PawnIO-Modules-source.zip')
-    & wix build package.wxs -arch x64 -d "Bin=$build" -intermediateFolder $build -pdbtype none -o (Join-Path $package 'ThermalCore.msi')
+    & wix build package.wxs -arch x64 -d "Bin=$build" -d "ProductVersion=2.2.$packNumber" -intermediateFolder $build -pdbtype none -o (Join-Path $package 'ThermalCore.msi')
     if ($LASTEXITCODE) { throw 'MSI packaging failed.' }
     Copy-Item -LiteralPath 'Setup.cmd' -Destination $package
     Copy-Item -LiteralPath 'monitor-readme.txt' -Destination (Join-Path $package 'Read me.txt')
