@@ -7,7 +7,9 @@
 /* A short, in-memory capture measures running time on each hot execution lane.
    Ignore the first switch, which has no known start time in this capture. */
 typedef struct { DWORD tid; ULONGLONG ticks; } Usage;
+typedef struct { DWORD tid; unsigned cpu; LONGLONG time; } LastRun;
 typedef struct {
+    LastRun recent[2048];
     int target[LANES];
     LONGLONG last[LANES];
     DWORD running[LANES], watch;
@@ -26,8 +28,12 @@ static void WINAPI switching(EVENT_RECORD *event) {
     DWORD ids[2];
     memcpy(ids,event->UserData,sizeof(ids)); /* new and old thread IDs */
     if (c->watch && (ids[0]==c->watch || ids[1]==c->watch) && (int)cpu==c->destination) c->observed=TRUE;
-    if (c->target[cpu]<0) return;
     LONGLONG now=event->EventHeader.TimeStamp.QuadPart;
+    if (!c->watch && ids[0]) {
+        LastRun *last=&c->recent[ids[0] % 2048];
+        if (now>=last->time) *last=(LastRun){ids[0],cpu,now};
+    }
+    if (c->target[cpu]<0) return;
     if (ids[1] && ids[1]==c->running[cpu] && c->last[cpu] && now>c->last[cpu]) {
         for (size_t i=0;i<32;i++) {
             Usage *u=&c->usage[cpu][i];
@@ -93,6 +99,8 @@ static DWORD capture(const Request *request, HANDLE quit, Reply *reply,HANDLE cl
         QueryPerformanceFrequency(&freq);
         for (int i=0;i<LANES;i++) for (int j=0;j<32;j++) {
             Usage u=c.usage[i][j];
+            LastRun last=c.recent[u.tid % 2048];
+            if (last.tid!=u.tid || last.cpu!=(unsigned)i) continue;
             if (u.ticks>(ULONGLONG)freq.QuadPart/8 && u.ticks>winner->duration &&
                 belongs_to_client(u.tid,client,client_session))
                 *winner=(Candidate){u.tid,i,c.target[i],u.ticks};

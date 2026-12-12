@@ -1,1 +1,1 @@
-#define THERMALCORE_PACK 2
+#define THERMALCORE_PACK 3

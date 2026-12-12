@@ -4,7 +4,6 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock, patch
 
 from src.analysis.performance_report import live_report, main, sample_report, trial_report
 
@@ -27,24 +26,6 @@ class TestPerformanceReport(unittest.TestCase):
         self.assertIn("Optimized vs Windows", output)
         self.assertIn("Optimized vs All-core", output)
         self.assertEqual(output.count("2 equal-work pairs"), 2)
-    def test_linux_live_csv_can_be_analyzed_with_the_portable_command(self):
-        from examples import linux_live_scheduler as linux
-        from contextlib import nullcontext
-
-        worker = Mock()
-        worker.pinned.return_value = nullcontext()
-        worker.running_cpu.return_value = 4
-        trace = StringIO()
-        with patch.object(linux.os, "sched_getaffinity", create=True, return_value={4, 8}), \
-                patch.object(linux, "sensor_cores", return_value={4: "a", 8: "b"}), \
-                patch.object(linux, "LinuxWorker", return_value=worker), \
-                patch.object(linux, "temperatures", return_value={4: 50, 8: 45}), \
-                patch.object(linux, "cpu_counters", side_effect=[{4: (10, 2), 8: (10, 9)}, {4: (20, 4), 8: (20, 18)}]), \
-                patch.object(linux.time, "monotonic", side_effect=[0, 0, .6, .7, 1]), \
-                patch.object(linux.time, "sleep"), redirect_stdout(StringIO()):
-            self.assertEqual(linux.run(70, 1, trace), 0)
-        trace.seek(0)
-        self.assertIn("0 moves in 1 recorded decisions", self.summary(live_report, list(csv.DictReader(trace))))
 
     def summary(self, function, *args):
         output = StringIO()

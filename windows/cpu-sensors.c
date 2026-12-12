@@ -10,7 +10,13 @@ typedef HRESULT (WINAPI *Execute)(HANDLE,const char *,const ULONG64 *,SIZE_T,ULO
 static HMODULE library;
 static HANDLE sensor;
 static Execute execute;
+static BOOL amd;
 static DWORD open_sensor(void) {
+    int info[4];
+    __cpuid(info,0);
+    amd=info[1]==0x68747541 && info[3]==0x69746e65 && info[2]==0x444d4163;
+    BOOL intel=info[1]==0x756e6547 && info[3]==0x49656e69 && info[2]==0x6c65746e;
+    if (!amd && !intel) return ERROR_NOT_SUPPORTED;
     wchar_t path[MAX_PATH];
     if (!library) {
         if (FAILED(SHGetFolderPathW(NULL,CSIDL_PROGRAM_FILES,NULL,SHGFP_TYPE_CURRENT,path)) ||
@@ -26,7 +32,7 @@ static DWORD open_sensor(void) {
     DWORD len=GetModuleFileNameW(NULL,path,MAX_PATH);
     if (!len || len>=MAX_PATH) return ERROR_BAD_PATHNAME;
     wchar_t *name=wcsrchr(path,L'\\');
-    if (!name || wcscpy_s(name+1,MAX_PATH-(name+1-path),L"IntelMSR.bin")) return ERROR_BAD_PATHNAME;
+    if (!name || wcscpy_s(name+1,MAX_PATH-(name+1-path),amd ? L"AMDFamily17.bin" : L"IntelMSR.bin")) return ERROR_BAD_PATHNAME;
     HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
     if (file==INVALID_HANDLE_VALUE) return GetLastError();
     BYTE blob[16384]; DWORD bytes=0, size=GetFileSize(file,NULL);
@@ -47,6 +53,22 @@ static BOOL read_register(ULONG64 index,ULONG64 *value) {
     return SUCCEEDED(execute(sensor,"ioctl_read_msr",&index,1,value,1,&count)) && count==1;
 }
 
+static float read_ryzen(void) {
+    HANDLE mutex=CreateMutexExW(NULL,L"Global\\Access_PCI",0,SYNCHRONIZE|MUTEX_MODIFY_STATE);
+    if (!mutex) return 0;
+    DWORD wait=WaitForSingleObject(mutex,30);
+    float result=0;
+    if (wait==WAIT_OBJECT_0 || wait==WAIT_ABANDONED) {
+        ULONG64 address=0x59800,value=0;
+        SIZE_T count=0;
+        if (SUCCEEDED(execute(sensor,"ioctl_read_smn",&address,1,&value,1,&count)) && count==1)
+            result=ryzen_control_temperature((uint32_t)value);
+        ReleaseMutex(mutex);
+    }
+    CloseHandle(mutex);
+    return result;
+}
+
 DWORD read_temperatures(Temperatures *t) {
     /* Cache the last poll briefly when several clients or a placement recheck
        request the same hardware counters. */
@@ -61,6 +83,13 @@ DWORD read_temperatures(Temperatures *t) {
     last_error=ERROR_NOT_SUPPORTED;
     if (!read_topology(&topology)) return last_error;
     if (!sensor && (last_error=open_sensor())!=0) return last_error;
+    if (amd) {
+        cached.amd_package=TRUE;
+        cached.package_c=read_ryzen();
+        *t=cached;
+        last_error=cached.package_c>0 ? ERROR_SUCCESS : ERROR_NOT_SUPPORTED;
+        return last_error;
+    }
     BOOL sampled[LANES]={0};
     int count=0;
     for (int cpu=0;cpu<LANES;cpu++) {
@@ -72,7 +101,7 @@ DWORD read_temperatures(Temperatures *t) {
         if (GetCurrentProcessorNumber()==(DWORD)cpu &&
             read_register(0x1a2,&target) && read_register(0x19c,&thermal) && (thermal & (1ULL<<31))) {
             int tj=(int)((target>>16)&255);
-            int c=tj-(int)((thermal>>16)&127);
+            int c=tj-(int)((thermal>>16)&255);
             if (tj>=60 && tj<=125 && c>0 && c<=125) {
                 sampled[lane.core]=TRUE; count++;
                 float mhz=0;
@@ -97,8 +126,21 @@ DWORD read_temperatures(Temperatures *t) {
         }
         energy=(DWORD)counter; energy_time=now;
     }
-    if (!count) { CloseHandle(sensor); sensor=NULL; energy_time=0; }
+    /* Some Intel CPUs expose a package DTS even when a core DTS is unavailable. */
+    if (count<topology.cores) {
+        int info[4]; __cpuid(info,0);
+        if (info[0]>=6) {
+            __cpuid(info,6);
+            ULONG64 target=0,status=0;
+            if ((info[0] & (1<<6)) && read_register(0x1a2,&target) &&
+                read_register(0x1b1,&status) && (status & (1ULL<<31))) {
+                int tj=(target>>16)&255, c=tj-(int)((status>>16)&255);
+                if (tj>=60 && tj<=125 && c>0 && c<=125) cached.package_c=(float)c;
+            }
+        }
+    }
+    if (!count && !cached.package_c) { CloseHandle(sensor); sensor=NULL; energy_time=0; }
     *t=cached;
-    last_error=count==topology.cores ? ERROR_SUCCESS : ERROR_NOT_SUPPORTED;
+    last_error=count==topology.cores || cached.package_c>0 ? ERROR_SUCCESS : ERROR_NOT_SUPPORTED;
     return last_error;
 }

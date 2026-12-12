@@ -13,13 +13,23 @@ BOOL read_sample(Sample *s,wchar_t *status,size_t capacity) {
 }
 
 static void policy_test(void) {
+    assert(ryzen_control_temperature(600u<<21)==75.0f);
+    assert(ryzen_control_temperature((992u<<21)|(1u<<19))==75.0f);
+    assert(ryzen_control_temperature((992u<<21)|0x30000)==75.0f);
+    assert(!ryzen_control_temperature(0) && !ryzen_control_temperature(UINT32_MAX));
     Sample s={0}; s.cores=4;
-    s.lane[0]=(Lane){1,0,0,TRUE,TRUE}; s.lane[1]=(Lane){2,0,0,TRUE,TRUE};
-    s.lane[2]=(Lane){3,1,0,TRUE,TRUE}; s.lane[3]=(Lane){4,2,1,TRUE,TRUE};
-    s.lane[4]=(Lane){5,3,2,TRUE,TRUE};
+    s.lane[0]=(Lane){1,0,0,TRUE,TRUE,0}; s.lane[1]=(Lane){2,0,0,TRUE,TRUE,0};
+    s.lane[2]=(Lane){3,1,0,TRUE,TRUE,0}; s.lane[3]=(Lane){4,2,1,TRUE,TRUE,0};
+    s.lane[4]=(Lane){5,3,2,TRUE,TRUE,0};
     s.temp[0]=92; s.temp[1]=68; s.temp[2]=50; s.temp[3]=99;
     s.load[0]=65; s.load[3]=90;
     assert(cooler_lane(&s,0)==2 && cooler_lane(&s,4)<0);
+    s.temp[1]=0; assert(cooler_lane(&s,0)<0);
+    s.package_c=85; s.load[0]=70; assert(cooler_lane(&s,0)<0);
+    s.package_c=86; assert(cooler_lane(&s,0)==2);
+    s.lane[2].cache=1; assert(cooler_lane(&s,0)<0);
+    s.lane[2].cache=0; s.load[0]=69; assert(cooler_lane(&s,0)<0);
+    s.package_c=0; s.load[0]=65; s.temp[1]=68;
     s.load[1]=41; assert(cooler_lane(&s,0)<0);
     s.load[1]=0; s.temp[1]=84.5f; assert(cooler_lane(&s,0)<0);
     s.temp[0]=70; s.temp[1]=60; assert(cooler_lane(&s,0)<0);
@@ -85,6 +95,7 @@ static int load(int from,int to) {
 
 int main(int argc,char **argv) {
     if (argc==2 && strcmp(argv[1],"--policy")==0) { policy_test(); return 0; }
+    BOOL package_test=argc==2 && strcmp(argv[1],"--package-handoff")==0;
     if (argc==3) return load(atoi(argv[1]),atoi(argv[2]));
     policy_test();
     Sample s; wchar_t msg[180]={0};
@@ -98,10 +109,12 @@ int main(int argc,char **argv) {
                     i,s.lane[i].core,s.lane[i].tier,s.temp[s.lane[i].core],s.load[s.lane[i].core],s.mhz[s.lane[i].core]);
         return 0;
     }
+    if (package_test) s.package_c=90;
+    for (int i=0;i<s.cores;i++) s.temp[i]=package_test ? 0 : 55;
     int from=-1,to=-1;
     for (int i=0;i<LANES && from<0;i++) {
         if (!s.lane[i].available) continue;
-        s.temp[s.lane[i].core]=95;
+        s.temp[s.lane[i].core]=package_test ? 0 : 95;
         s.load[s.lane[i].core]=80;
         to=cooler_lane(&s,i);
         if (to>=0) from=i; else { s.temp[s.lane[i].core]=55; s.load[s.lane[i].core]=0; }
@@ -109,7 +122,7 @@ int main(int argc,char **argv) {
     if (from<0) { puts("No same-class test pair."); return 4; }
     fixture=s;
     for (int i=0;i<s.cores;i++) {
-        fixture.temp[i]=i==s.lane[from].core ? 86 : 55;
+        fixture.temp[i]=package_test ? 0 : (i==s.lane[from].core ? 86 : 55);
         fixture.load[i]=i==s.lane[from].core ? 80 : 0;
     }
     wchar_t path[MAX_PATH],command[2*MAX_PATH];

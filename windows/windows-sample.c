@@ -53,13 +53,15 @@ void close_counters(void) {
 BOOL read_sample(Sample *s,wchar_t *status,size_t capacity) {
     ZeroMemory(s,sizeof(*s));
     if (!read_topology(s)) {
-        swprintf(status,capacity,L"Monitoring requires one processor group and at least two physical cores.");
+        swprintf(status,capacity,L"Monitoring requires one x64 processor group and one CPU socket.");
         return FALSE;
     }
     Temperatures temperatures={0};
     HANDLE cancel=CreateEventW(NULL,TRUE,FALSE,NULL);
     DWORD error=cancel ? request_temperatures(&temperatures,cancel) : GetLastError();
     if (cancel) CloseHandle(cancel);
+    s->package_c=temperatures.package_c;
+    s->amd_package=temperatures.amd_package;
     s->watts=temperatures.watts;
     BOOL counters=collect_counters(),valid=!error && counters;
     double sum[LANES]={0}; int seen[LANES]={0},expected[LANES]={0};
@@ -74,7 +76,7 @@ BOOL read_sample(Sample *s,wchar_t *status,size_t capacity) {
     }
     for (int c=0;c<s->cores;c++) {
         s->load[c]=seen[c]==expected[c] ? (DWORD)(sum[c]/seen[c]+0.5) : 101;
-        if (s->load[c]>100 || s->temp[c]<=0) valid=FALSE;
+        if (s->load[c]>100 || (s->temp[c]<=0 && s->package_c<=0)) valid=FALSE;
     }
     if (!valid) {
         if (error==ERROR_NOT_SUPPORTED) swprintf(status,capacity,L"Per-core temperature unavailable on this CPU. Windows counters are shown below.");

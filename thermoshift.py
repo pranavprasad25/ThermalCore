@@ -1,7 +1,6 @@
 """Run ThermoShift using the Python interpreter selected on this laptop."""
 
 import argparse
-import os
 import platform
 import sys
 from contextlib import nullcontext
@@ -31,14 +30,6 @@ def check():
             with logical_cpu_loads(cpus):
                 pass
             print(f"Windows sensors and counters opened for CPUs {cpus}. The live run verifies sensor mapping.")
-        elif sys.platform.startswith("linux"):
-            from src.hardware.linux import cpu_counters, sensor_cores, temperatures
-            sensors = sensor_cores(os.sched_getaffinity(0))
-            temps = temperatures(sensors)
-            if len(temps) < 2:
-                raise ValueError("Two eligible physical cores with temperatures are required.")
-            cpu_counters(temps)
-            print(f"Linux sensors and counters available for CPUs {list(temps)}.")
         else:
             print("Live worker unavailable on this OS. Use simulate.")
     except (AttributeError, OSError, ValueError) as exc:
@@ -46,6 +37,8 @@ def check():
 
 
 def main(argv=None):
+    if sys.platform != "win32":
+        sys.exit("ThermalCore supports Windows x64.")
     if sys.version_info < (3, 10):
         sys.exit("ThermoShift needs Python 3.10 or newer. Select a newer interpreter and run this file again.")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -67,24 +60,17 @@ def main(argv=None):
     live.add_argument("--cycles", type=int, default=12, help="Number of decision cycles (1-60).")
     live.add_argument("--hot-c", type=float, default=70, help="Measured HOT threshold in Celsius (default 70).")
     live.add_argument("--csv", type=Path, help="Save decisions and forecast values to a new CSV.")
-    live.add_argument("--full-window", action="store_true", help="Observe every configured interval after moves (always enabled on Linux).")
+    live.add_argument("--full-window", action="store_true", help="Observe every configured interval after moves.")
     live.add_argument("--thermal-placement", action="store_true", help="Use experimental Windows thermal placement between bursts.")
     args = live.parse_args(argv[1:])
     if not 1 <= args.cycles <= 60 or not 0 < args.hot_c <= 70:
         live.error("Choose 1 to 60 cycles and a HOT threshold greater than 0 and at most 70 C.")
-    if args.thermal_placement and sys.platform != "win32":
-        live.error("Experimental thermal placement requires Windows.")
     try:
-        if sys.platform != "win32" and not sys.platform.startswith("linux"):
-            raise ValueError("This OS supports simulation only.")
+        from examples.live_scheduler_demo import run
+        from src.hardware.windows import WindowsHardware
         with (args.csv.open("x", newline="", encoding="utf-8") if args.csv else nullcontext()) as output:
-            if sys.platform == "win32":
-                from examples.live_scheduler_demo import run
-                from src.hardware.windows import WindowsHardware
-                return run(WindowsHardware(), None, args.hot_c, args.cycles, output, full_window=args.full_window,
-                           thermal_placement=args.thermal_placement)
-            from examples.linux_live_scheduler import run
-            return run(args.hot_c, args.cycles, output)
+            return run(WindowsHardware(), None, args.hot_c, args.cycles, output, full_window=args.full_window,
+                       thermal_placement=args.thermal_placement)
     except (AttributeError, OSError, RuntimeError, ValueError) as exc:
         print(f"Live run unavailable: {exc} Run thermoshift.py simulate to use the model.", file=sys.stderr)
         return 1

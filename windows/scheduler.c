@@ -19,17 +19,19 @@ static BOOL same_login(HANDLE process) {
 
 void update_placement(Placement *p,const Sample *s,ULONGLONG now) {
     if (!p->active) return;
-    BOOL same=s && same_lane(s->lane[p->from],p->source) && same_lane(s->lane[p->to],p->target);
+    BOOL same=s && (s->package_c>0)==p->package_mode && same_lane(s->lane[p->from],p->source) && same_lane(s->lane[p->to],p->target);
+    BOOL cool=same && (p->package_mode ? s->package_c<=WARM_C :
+        s->temp[p->source.core]<=WARM_C && s->temp[p->target.core]<=WARM_C);
     if (p->thread && (!same || !s->lane[p->to].available ||
-        s->temp[p->source.core]<=WARM_C || s->temp[p->target.core]>=DEST_LIMIT_C ||
-        s->temp[p->target.core]>=p->target_c+GAP_C || now-p->requested>=10000)) {
+        (p->package_mode ? cool : (s->temp[p->source.core]<=WARM_C ||
+        s->temp[p->target.core]>=DEST_LIMIT_C || s->temp[p->target.core]>=p->target_c+GAP_C)) || now-p->requested>=10000)) {
         PROCESSOR_NUMBER current;
         if (GetThreadIdealProcessorEx(p->thread,&current) && current.Group==0 && current.Number==p->to)
             SetThreadIdealProcessorEx(p->thread,&p->previous,NULL);
         CloseHandle(p->thread); p->thread=NULL;
     }
     if (s && !same) { p->active=FALSE; return; }
-    if (!same || s->temp[p->source.core]>WARM_C || s->temp[p->target.core]>WARM_C) {
+    if (!cool) {
         p->recovering=FALSE;
     } else if (!p->recovering || now-p->last_sample>MAX_SAMPLE_GAP_MS) {
         p->recovery_start=now; p->recovering=TRUE;
@@ -69,6 +71,7 @@ void schedule_hotspot(const Sample *s, HeatHistory *history,Placement *placement
         !GetProcessAffinityMask(process,&process_mask,&system_mask) ||
         !GetThreadSelectedCpuSets(thread,NULL,0,&selected) || selected ||
         !GetProcessDefaultCpuSets(process,NULL,0,&defaults) || defaults) goto done;
+    if (!(affinity.Mask & process_mask & ((DWORD_PTR)1<<best.source))) goto done;
     BOOL valid=read_sample(&fresh,message,capacity);
     uint64_t ready=sustained_heat(history,valid ? &fresh : NULL,GetTickCount64());
     if (!valid) goto done;
@@ -77,8 +80,9 @@ void schedule_hotspot(const Sample *s, HeatHistory *history,Placement *placement
         goto done;
     }
     int target=cooler_allowed(&fresh,best.source,affinity.Mask & process_mask);
+    if ((fresh.package_c>0)!=(s->package_c>0)) goto done;
     if (target<0) {
-        swprintf(message,capacity,L"No cooler same-class core within this thread's allowed CPUs.");
+        swprintf(message,capacity,L"No eligible same-class receiver within this thread's allowed CPUs.");
         goto done;
     }
     /* A preference keeps app affinity intact even if the monitor is interrupted.
@@ -87,7 +91,7 @@ void schedule_hotspot(const Sample *s, HeatHistory *history,Placement *placement
     if (!SetThreadIdealProcessorEx(thread,&requested,&previous)) goto done;
     *placement=(Placement){.active=TRUE,.from=best.source,.to=target,.previous=previous,
         .source=fresh.lane[best.source],.target=fresh.lane[target],.requested=GetTickCount64(),
-        .source_c=fresh.temp[fresh.lane[best.source].core],.target_c=fresh.temp[fresh.lane[target].core]};
+        .package_mode=fresh.package_c>0,.source_c=fresh.temp[fresh.lane[best.source].core],.target_c=fresh.temp[fresh.lane[target].core]};
     error=sample_switches(0,quit,NULL,best.thread,target,&seen);
     if (!error && seen) {
         *source=fresh.lane[best.source].core; *destination=fresh.lane[target].core;
@@ -96,6 +100,7 @@ void schedule_hotspot(const Sample *s, HeatHistory *history,Placement *placement
     } else {
         if (GetThreadIdealProcessorEx(thread,&current) && current.Group==0 && current.Number==target)
             SetThreadIdealProcessorEx(thread,&previous,NULL);
+        placement->active=FALSE;
         swprintf(message,capacity,L"Requested CPU %d for thread %lu. Placement unconfirmed.",target,best.thread);
     }
 done:

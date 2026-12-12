@@ -14,13 +14,15 @@ try {
     $flags = @('-std=c11','-Os','-Wall','-Wextra','-Werror','-static','-s')
     & gcc @flags -mwindows tray.c updates.c windows-sample.c sensors.c scheduler.c client.c $resource -lshell32 -ladvapi32 -lgdi32 -lwinhttp -lntdll -lpowrprof -o (Join-Path $build 'ThermalCore.exe')
     if ($LASTEXITCODE) { throw 'Tray compilation failed.' }
-    & gcc @flags broker.c intel-sensors.c sensors.c -lshell32 -lole32 -ladvapi32 -o (Join-Path $build 'ThermalCoreTrace.exe')
+    & gcc @flags broker.c cpu-sensors.c sensors.c -lshell32 -lole32 -ladvapi32 -o (Join-Path $build 'ThermalCoreTrace.exe')
     if ($LASTEXITCODE) { throw 'Trace service compilation failed.' }
     $moduleZip = Join-Path $build 'modules.zip'
     Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/namazso/PawnIO.Modules/releases/download/0.2.12/release_0_2_12.zip' -OutFile $moduleZip
     if ((Get-FileHash $moduleZip).Hash -ne '09698897ce19b92f1043a2e322cfcf0b1fe823e0b576971b178a65244fb0af9d') { throw 'Sensor module checksum mismatch.' }
     Expand-Archive -LiteralPath $moduleZip -DestinationPath (Join-Path $build 'modules')
     Copy-Item (Join-Path $build 'modules/IntelMSR.bin') $build
+    Copy-Item (Join-Path $build 'modules/AMDFamily17.bin') $build
+    Copy-Item (Join-Path $PSScriptRoot '../LICENSE') (Join-Path $package 'ThermalCore-LICENSE.txt')
     $packHeader = (Get-Content -LiteralPath 'pack.h' -Raw).Trim()
     if ($packHeader -notmatch '^#define THERMALCORE_PACK ([1-9][0-9]*)$' -or [int]$Matches[1] -gt 65535) {
         throw 'Invalid pack number.'
@@ -29,7 +31,7 @@ try {
     Set-Content -LiteralPath (Join-Path $package 'Pack.txt') -Value $packNumber -Encoding ascii
     Copy-Item (Join-Path $build 'modules/COPYING') (Join-Path $package 'PawnIO-Modules-LICENSE.txt')
     Invoke-WebRequest -UseBasicParsing -Uri 'https://codeload.github.com/namazso/PawnIO.Modules/zip/refs/tags/0.2.12' -OutFile (Join-Path $package 'PawnIO-Modules-source.zip')
-    & wix build package.wxs -arch x64 -d "Bin=$build" -d "ProductVersion=2.2.$packNumber" -intermediateFolder $build -pdbtype none -o (Join-Path $package 'ThermalCore.msi')
+    & wix build package.wxs -arch x64 -d "Bin=$build" -d "ProductVersion=3.0.$($packNumber - 3)" -intermediateFolder $build -pdbtype none -o (Join-Path $package 'ThermalCore.msi')
     if ($LASTEXITCODE) { throw 'MSI packaging failed.' }
     Copy-Item -LiteralPath 'Setup.cmd' -Destination $package
     Copy-Item -LiteralPath 'monitor-readme.txt' -Destination (Join-Path $package 'Read me.txt')

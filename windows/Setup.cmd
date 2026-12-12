@@ -1,8 +1,11 @@
 @echo off
 setlocal
+"%SystemRoot%\System32\sc.exe" query PawnIO >nul 2>&1
+if errorlevel 1 goto driver
 if exist "%ProgramW6432%\PawnIO\PawnIOLib.dll" goto install
 if exist "%ProgramFiles%\PawnIO\PawnIOLib.dll" goto install
-choice /M "Download and install the signed PawnIO sensor driver for CPU temperatures"
+:driver
+choice /M "Install the signed PawnIO sensor driver for AMD and Intel CPU temperatures through setup"
 if errorlevel 2 exit /b 1
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command ^
   "$ErrorActionPreference='Stop'; $file=Join-Path $env:TEMP ('PawnIO-'+[guid]::NewGuid()+'.exe');" ^

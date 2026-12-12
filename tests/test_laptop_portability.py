@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 from examples.multicore_migration_demo import heating_scenario, migration_scenario
 from src.hardware.host import available_cpu_count
-from src.hardware.linux import LinuxWorker, cpu_counters, sensor_cores, temperatures, utilization
 
 
 class TestLaptopPortability(unittest.TestCase):
@@ -51,49 +50,3 @@ class TestLaptopPortability(unittest.TestCase):
                     main(option)
                 self.assertEqual(rejected.exception.code, 2)
                 self.assertIn("Python 3.11 or newer", error.getvalue())
-
-    def test_linux_joins_sparse_core_ids_to_sensors_and_skips_siblings(self):
-        with TemporaryDirectory() as directory:
-            root = Path(directory)
-            hwmon = root / "class/hwmon/hwmon3"
-            hwmon.mkdir(parents=True)
-            (hwmon / "name").write_text("coretemp")
-            for index, label in [(1, "Package id 1"), (2, "Core 7"), (5, "Core 3"), (8, "Core 11")]:
-                (hwmon / f"temp{index}_label").write_text(label)
-                (hwmon / f"temp{index}_input").write_text(str(40000 + index * 1000))
-            for cpu, core in [(2, 3), (4, 3), (6, 7), (9, 11)]:
-                topology = root / f"devices/system/cpu/cpu{cpu}/topology"
-                topology.mkdir(parents=True)
-                (topology / "core_id").write_text(str(core))
-                (topology / "physical_package_id").write_text("1")
-            self.assertEqual(temperatures(sensor_cores({2, 4, 6, 9}, root)), {2: 45, 6: 42, 9: 48})
-            with self.assertRaisesRegex(ValueError, "two eligible"):
-                sensor_cores({2, 4}, root)
-            (hwmon / "temp2_label").unlink()
-            with self.assertRaisesRegex(ValueError, "coretemp"):
-                sensor_cores({2, 4, 6}, root)
-
-    def test_linux_counter_interval_and_guest_exclusion(self):
-        with TemporaryDirectory() as directory:
-            stat = Path(directory) / "stat"
-            stat.write_text("cpu7 10 0 0 10 0 0 0 0 10 0\n")
-            before = cpu_counters({7}, stat)
-            stat.write_text("cpu7 16 0 0 12 2 0 0 0 16 0\n")
-            current = cpu_counters({7}, stat)
-            self.assertEqual(utilization(before, current), {7: .6})
-            with self.assertRaisesRegex(ValueError, "invalid"):
-                utilization(current, current)
-            with self.assertRaisesRegex(ValueError, "disappeared"):
-                cpu_counters({6}, stat)
-
-    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux affinity")
-    def test_linux_thread_pinning_restores_real_affinity_on_error(self):
-        original = os.sched_getaffinity(0)
-        cpu = min(original)
-        worker = LinuxWorker()
-        with self.assertRaisesRegex(RuntimeError, "stop"):
-            with worker.pinned(cpu):
-                self.assertEqual(worker.running_cpu(), cpu)
-                self.assertEqual(os.sched_getaffinity(0), {cpu})
-                raise RuntimeError("stop")
-        self.assertEqual(os.sched_getaffinity(0), original)

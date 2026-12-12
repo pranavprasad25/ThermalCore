@@ -28,7 +28,7 @@ BOOL read_topology(Sample *s) {
             int cpu = r->CpuSet.LogicalProcessorIndex, core = r->CpuSet.CoreIndex;
             if (s->lane[cpu].present) { valid = FALSE; break; }
             s->lane[cpu] = (Lane){r->CpuSet.Id, (BYTE)core, r->CpuSet.EfficiencyClass, TRUE,
-                                  !r->CpuSet.Parked && !r->CpuSet.Allocated};
+                                  !r->CpuSet.Parked && !r->CpuSet.Allocated, r->CpuSet.LastLevelCacheIndex};
         }
         i += r->Size;
     }
@@ -41,7 +41,7 @@ BOOL read_topology(Sample *s) {
         if (channel[core]<0) channel[core]=s->cores++;
         s->lane[i].core=(BYTE)channel[core];
     }
-    return valid && s->cores >= 2;
+    return valid && s->cores >= 1;
 }
 
 static int excluded_tier(const Sample *s) {
@@ -56,11 +56,13 @@ static int excluded_tier(const Sample *s) {
 }
 
 BOOL same_lane(Lane a,Lane b) {
-    return a.present && b.present && a.set_id==b.set_id && a.core==b.core && a.tier==b.tier;
+    return a.present && b.present && a.set_id==b.set_id && a.core==b.core && a.tier==b.tier && a.cache==b.cache;
 }
 
 static BOOL has_headroom(const Sample *s,int src,int dst) {
-    return s->temp[dst]<DEST_LIMIT_C && s->temp[src]-s->temp[dst]>=GAP_C &&
+    if (s->package_c>0)
+        return s->load[dst]<=DEST_LOAD && s->load[src]>=s->load[dst]+LOAD_GAP;
+    return s->temp[dst]>0 && s->temp[dst]<DEST_LIMIT_C && s->temp[src]-s->temp[dst]>=GAP_C &&
            s->load[dst]<=DEST_LOAD && s->load[src]>=s->load[dst]+LOAD_GAP;
 }
 
@@ -74,6 +76,8 @@ static DWORD early_load(const Sample *s,int core) {
 
 static BOOL source_under_pressure(const Sample *s,Lane source) {
     int c=source.core;
+    if (s->load[c]>100) return FALSE;
+    if (s->package_c>0) return s->package_c>HOT_C && s->load[c]>=EARLY_LOAD;
     if (s->temp[c]>HOT_C && s->load[c]>=SOURCE_LOAD) return TRUE;
     if (s->temp[c]<=WARM_C || s->mhz[c]<=0 || s->load[c]<early_load(s,c)) return FALSE;
     /* Time the source independently of whether the prospective receiver stays unparked. */
@@ -87,6 +91,11 @@ static BOOL source_under_pressure(const Sample *s,Lane source) {
 
 uint64_t sustained_heat(HeatHistory *h,const Sample *s,ULONGLONG now) {
     if (!s || now<h->last || now-h->last>MAX_SAMPLE_GAP_MS) h->tracking=0;
+    if (s) {
+        BOOL package=s->package_c>0;
+        if (h->package_mode!=package) h->tracking=0;
+        h->package_mode=package;
+    }
     h->last=now;
     if (!s) return 0;
     int excluded=excluded_tier(s);
@@ -112,11 +121,13 @@ int cooler_allowed(const Sample *s, int from, DWORD_PTR mask) {
     for (int i=0;i<LANES;i++) {
         Lane d=s->lane[i];
         if (!(mask & ((DWORD_PTR)1<<i)) || !d.present || !d.available || d.core==src.core || d.tier!=src.tier) continue;
+        if (s->package_c>0 && src.cache!=d.cache) continue;
         if (!has_headroom(s,src.core,d.core) ||
-            (s->temp[src.core]<=HOT_C && (s->mhz[d.core]<=0 || s->mhz[src.core]<1.2f*s->mhz[d.core]))) continue;
+            (s->package_c<=0 && s->temp[src.core]<=HOT_C && (s->mhz[d.core]<=0 || s->mhz[src.core]<1.2f*s->mhz[d.core]))) continue;
         /* Ten extra load points cost one degree of margin among eligible receivers. */
         int prev=best<0 ? d.core : s->lane[best].core;
-        if (best<0 || s->temp[d.core]+0.1f*s->load[d.core]<s->temp[prev]+0.1f*s->load[prev]) best=i;
+        if (best<0 || (s->package_c>0 ? s->load[d.core]<s->load[prev] :
+            s->temp[d.core]+0.1f*s->load[d.core]<s->temp[prev]+0.1f*s->load[prev])) best=i;
     }
     return best;
 }
@@ -132,8 +143,8 @@ uint64_t hotspot_lanes(const Sample *s,uint64_t ready) {
         uint64_t bit=UINT64_C(1)<<i;
         if (!(ready & bit) || cooler_lane(s,i)<0) continue;
         int c=s->lane[i].core;
-        if (best<0 || s->temp[c]>s->temp[best] ||
-            (s->temp[c]==s->temp[best] && s->load[c]>s->load[best])) {
+        if (best<0 || (s->package_c>0 ? s->load[c]>s->load[best] :
+            s->temp[c]>s->temp[best] || (s->temp[c]==s->temp[best] && s->load[c]>s->load[best]))) {
             best=c; lanes=0;
         }
         if (c==best) lanes|=bit;

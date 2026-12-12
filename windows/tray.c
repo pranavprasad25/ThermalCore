@@ -68,7 +68,10 @@ static DWORD WINAPI monitor(void *arg) {
             }
             if (placement.active) {
                 int a=placement.source.core,b=placement.target.core;
-                swprintf(next.status,180,L"%ls. Core %d %.1f → %.1f °C. Core %d %.1f → %.1f °C.",
+                if (placement.package_mode)
+                    swprintf(next.status,180,L"Observed handoff. Core %d load %lu%%. Core %d load %lu%%.",
+                             a,next.sample.load[a],b,next.sample.load[b]);
+                else swprintf(next.status,180,L"%ls. Core %d %.1f → %.1f °C. Core %d %.1f → %.1f °C.",
                          placement.confirmed ? L"Observed handoff" : L"Placement unconfirmed",
                          a,placement.source_c,next.sample.temp[a],b,placement.target_c,next.sample.temp[b]);
             } else if (eligible && now>=retry) {
@@ -80,9 +83,10 @@ static DWORD WINAPI monitor(void *arg) {
                     next.source=from; next.destination=to;
                     swprintf(next.last,180,L"%02d:%02d:%02d  %ls",t.wHour,t.wMinute,t.wSecond,next.status);
                 }
-            } else if (ready && !eligible) wcscpy(next.status,L"Sustained heat. No cooler same-class destination available.");
+            } else if (ready && !eligible) wcscpy(next.status,L"Sustained heat. No eligible same-class destination available.");
             else if (eligible) wcscpy(next.status,L"Hotspot detected. Waiting for the placement cooldown.");
             else if (!ready && history.tracking) wcscpy(next.status,L"Checking whether heat and CPU load persist for 7 seconds.");
+            else if (!ready && next.sample.package_c>0) wcscpy(next.status,L"Monitoring CPU temperature and per-core load and clock.");
             else if (!ready) wcscpy(next.status,L"Monitoring core temperatures, load and clock speeds.");
         }
         if (frame) {
@@ -150,6 +154,11 @@ static void paint(HWND w) {
     SelectObject(dc,font);
     line(dc,12,34,r.right-10,40,v.status,RGB(50,65,58),DT_WORDBREAK);
     int cols=v.sample.cores>16 ? 3 : v.sample.cores>10 ? 2 : 1, rows=(v.sample.cores+cols-1)/cols;
+    if (v.sample.package_c>0) {
+        wchar_t reading[64];
+        swprintf(reading,64,L"%ls %.1f °C",v.sample.amd_package ? L"CPU Tctl" : L"CPU package",v.sample.package_c);
+        line(dc,12,59,r.right-12,18,reading,RGB(29,57,45),DT_SINGLELINE);
+    }
     if (v.valid && v.sample.watts>0) {
         wchar_t power[40]; swprintf(power,40,L"%.1f W",v.sample.watts);
         line(dc,12,10,r.right-12,19,power,RGB(65,85,69),DT_RIGHT|DT_SINGLELINE);
@@ -171,7 +180,9 @@ static void paint(HWND w) {
         if (v.sample.temp[i]>0) swprintf(temp,16,L"%.1f °C",v.sample.temp[i]);
         if (v.sample.load[i]<=100) swprintf(load,16,L"%lu%%",v.sample.load[i]);
         if (v.sample.mhz[i]>0) swprintf(clock,20,L"%.2f GHz",v.sample.mhz[i]/1000);
-        swprintf(value,64,L"#%d  %ls  %ls  %ls  %ls",i,label,temp,load,clock);
+        if (v.sample.package_c>0 && v.sample.temp[i]<=0)
+            swprintf(value,64,L"#%d  %ls  %ls  %ls",i,label,load,clock);
+        else swprintf(value,64,L"#%d  %ls  %ls  %ls  %ls",i,label,temp,load,clock);
         COLORREF color=v.valid && i==v.destination ? RGB(0,108,91) :
             v.valid && (i==v.source || v.sample.temp[i]>HOT_C) ? RGB(165,65,13) : RGB(45,58,52);
         int x=12+(i%cols)*(r.right-20)/cols;
@@ -179,7 +190,9 @@ static void paint(HWND w) {
     }
     line(dc,12,81+rows*23,r.right-10,42,v.last[0]?v.last:(worker ? L"Waiting for the first confirmed handoff." : L""),RGB(35,75,59),DT_WORDBREAK);
     const wchar_t *placement_status=L"Monitor only. Run Setup.cmd to enable automatic placement.";
-    if (v.broker) placement_status=v.valid ? L"Automatic placement enabled" : L"Automatic placement paused while readings are unavailable.";
+    if (v.broker && v.valid && v.sample.package_c>0)
+        placement_status=L"Package heat and same-cache load balancing enabled";
+    else if (v.broker) placement_status=v.valid ? L"Automatic placement enabled" : L"Automatic placement paused while readings are unavailable.";
     line(dc,12,125+rows*23,r.right-10,34,worker ? placement_status : L"Monitoring is off.",RGB(65,85,69),DT_WORDBREAK);
     SelectObject(dc,old); EndPaint(w,&ps);
 }
@@ -194,7 +207,7 @@ static void toggle_monitor(HWND w) {
         return;
     }
     prompting=TRUE;
-    int answer=MessageBoxW(w,L"Allow ThermalCore to read CPU sensors and request placement on cooler cores until you stop monitoring?",
+    int answer=MessageBoxW(w,L"Allow ThermalCore to read CPU sensors and request temporary thread placement on eligible cores until you stop monitoring?",
                            L"Start ThermalCore monitoring?",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2);
     prompting=FALSE;
     if (answer!=IDYES) return;

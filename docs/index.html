@@ -19,7 +19,7 @@
     <div class="intro">
       <p class="eyebrow"><span class="indicator"></span>Windows x64 · Background scheduler</p>
       <h1 id="title">CPU temperatures<br><em>and thread placement.</em></h1>
-      <p class="lede">ThermalCore shows which physical cores are hot, which are busy and how fast they are running. On supported Intel systems it can give a busy thread a temporary preference for a cooler core. One tray logo opens the monitor and its controls.</p>
+      <p class="lede">Watch CPU heat during a build or render. See load and clock speed for each physical core on Windows x64. ThermalCore reads Intel digital sensors or the CPU control temperature on supported AMD Ryzen processors. One tray logo opens the monitor and its controls.</p>
       <!-- current-pack -->
 <a class="primary" href="packs/thermalcore-pack-2.zip">Download Windows pack 2</a>
 <p class="filemeta">Full Windows x64 installer · <a href="packs/catalog.json">SHA-256 checksums</a></p>
@@ -29,13 +29,13 @@
       <div class="scope-top"><span class="scope-brand">THERMALCORE</span><span>SCHEDULING POLICY</span></div>
       <div class="scope-inner">
         <p class="eyebrow">How it works</p><h2 id="scope-title">What is ThermalCore?</h2>
-        <p class="model-copy">After you approve monitoring, Windows supplies CPU topology and performance counters. ThermalCore’s service reads digital temperature sensors through a signed driver. If heat and load persist for seven seconds, a short Windows scheduler trace identifies a busy thread on the hottest eligible core.</p>
+        <p class="model-copy">After you approve monitoring, Windows supplies CPU topology and performance counters. ThermalCore’s service reads digital temperature sensors through a signed driver. If heat and load persist for seven seconds, a short Windows scheduler trace identifies a busy thread on an eligible core. Windows keeps control of thread scheduling.</p>
         <div class="readouts">
           <div class="source"><small>Standard trigger</small><strong>85<sup> °C</sup></strong></div>
           <span class="direction" aria-hidden="true">→</span>
           <div class="dest"><small>Minimum difference</small><strong>6<sup> °C</sup></strong></div>
         </div>
-        <p class="model-copy policy">Above 85 °C the source needs at least 45% load. Above 80 °C it needs 70% load (45% on SMT cores) and a clock 20% faster than the receiver. The same-class receiver must be below 80 °C, at most 40% loaded and at least 25 load points lighter. The panel reports a handoff once Windows observes the thread on that CPU.</p>
+        <p class="model-copy policy">With individual core sensors, above 85 °C the source needs at least 45% load. Above 80 °C it needs 70% load (45% on SMT cores) and a clock 20% faster than the receiver. The same-class receiver must be below 80 °C, at most 40% loaded and at least 25 load points lighter. With a CPU-wide reading above 85 °C, ThermalCore requires 70% source load and a less busy receiver sharing the same last-level cache and performance class. The panel records a move once Windows observes the thread there.</p>
       </div>
     </article>
   </section>
@@ -43,18 +43,18 @@
     <p class="eyebrow">Setup guide</p><h2 id="guide-title">From download to first reading.</h2>
     <div class="steps">
       <article><span class="step">Download</span><h3>Extract the pack</h3><p>Download the current Windows x64 pack and choose <b>Extract All</b>. Quit the old ThermalCore tray app before upgrading.</p></article>
-      <article><span class="step">Setup</span><h3>Enable CPU sensors</h3><p>Run <code>Setup.cmd</code>. On first installation, approve the download of the signed PawnIO driver and the Windows installer. The sensor service has no tray icon.</p></article>
+      <article><span class="step">Setup</span><h3>Enable CPU sensors</h3><p>Run <code>Setup.cmd</code>. On first installation, approve the download of the signed PawnIO driver and the Windows installer. Setup installs both sensor modules. The first driver download requires internet access and Windows administrator approval.</p></article>
       <article><span class="step">Monitor</span><h3>Click the ThermalCore logo</h3><p>Choose <b>Yes</b> to start reading temperature, load and frequency. Closing the panel keeps monitoring active. <b>Stop monitoring</b> ends the session. The next start asks again.</p></article>
     </div>
     <details open><summary>When is this useful?</summary><p>Long builds, rendering and other CPU-heavy jobs can leave one physical core hot while another in the same class has spare capacity. The panel lets you inspect that imbalance, see whether Windows accepted a placement request, and watch both cores afterward. Changes in temperature and job time depend on your workload.</p></details>
-    <details><summary>What if a reading is unavailable?</summary><p>The monitor reads per-core temperatures from supported Intel digital sensors. Windows supplies load and frequency counters independently. A dash marks an unavailable measurement. Automatic placement pauses when a required reading is missing.</p></details>
+    <details><summary>What if a reading is unavailable?</summary><p>Intel systems can report individual core temperatures or a CPU package reading. Supported Ryzen Zen families 17h–1Ah report one control temperature (Tctl) for the CPU. Tctl can include a model-specific offset. Windows supplies load and frequency counters independently. A dash marks an unavailable measurement. Automatic placement pauses when a required reading is missing.</p></details>
     <details><summary>How do updates work?</summary><p>Click <b>Check for updates</b> at the bottom of the panel. It shows <b>New update available</b> when a newer pack is published. Each pack contains the full installer. Three or more packs can be grouped into a named version.</p></details>
-    <details><summary>Which cores are eligible?</summary><p>Live scheduling requires one socket and one processor group with matching per-core sensors. A performance-core thread can move to another performance core, and an efficiency-core thread to another efficiency core. On systems reporting three or more classes, ThermalCore leaves the highest tier alone.</p></details>
+    <details><summary>Which cores are eligible?</summary><p>This build supports one socket and one Windows processor group, up to 64 logical CPUs. The panel groups SMT siblings into physical cores. A performance-core thread can move to another performance core, and an efficiency-core thread to another efficiency core. On systems reporting three or more classes, ThermalCore leaves the highest tier alone.</p></details>
     <details><summary>How do I stop or uninstall ThermalCore?</summary><p>Right-click the tray icon and choose <b>Quit ThermalCore</b> to stop for this session. To remove the app, its sign-in entry and trace service, quit the tray app and uninstall ThermalCore from Windows Settings under <b>Apps → Installed apps</b>.</p></details>
   </div></section>
   <section class="wrap archive" aria-labelledby="archive-title">
     <h2 id="archive-title">Last three released versions</h2>
-    <p>Archived installers preserve the requirements of their original builds. Use the current pack above for the single-icon monitor.</p>
+    <p>Archived installers preserve the requirements of their original builds. The newest grouped release includes all changes through its last pack.</p>
     <!-- version-archive -->
 <ul>
 <li><a href="packs/thermalcore-2.2.0.zip">ThermalCore 2.2.0 · Windows x64 ZIP</a></li>

@@ -12,6 +12,13 @@
 #include <stdio.h>
 #include <wchar.h>
 #define LANES 64
+/* Zen CurTmp register, in eighths of a degree, with a selectable range. */
+static inline float ryzen_control_temperature(uint32_t raw) {
+    if (!raw || raw==UINT32_MAX) return 0;
+    float c=(raw>>21)*0.125f;
+    if ((raw & (1u<<19)) || (raw & 0x30000)==0x30000) c-=49;
+    return c>0 && c<=125 ? c : 0;
+}
 #define HOT_C 85
 #define WARM_C 80
 #define DEST_LIMIT_C 80
@@ -31,15 +38,18 @@ typedef struct {
     ULONG set_id;
     BYTE core, tier;
     BOOL present, available;
+    BYTE cache;
 } Lane;
 typedef struct {
     Lane lane[LANES];
     float temp[LANES];
     DWORD load[LANES];
-    float mhz[LANES], watts;
+    float mhz[LANES], watts, package_c;
+    BOOL amd_package;
     int cores;
 } Sample;
 typedef struct {
+    BOOL package_mode;
     ULONGLONG last, since[LANES];
     uint64_t tracking;
     Lane identity[LANES];
@@ -53,7 +63,7 @@ typedef struct {
     PROCESSOR_NUMBER previous;
     int from,to;
     Lane source,target;
-    BOOL active,recovering,confirmed;
+    BOOL active,recovering,confirmed,package_mode;
     ULONGLONG requested,recovery_start,last_sample;
     float source_c,target_c;
 } Placement;

@@ -11,6 +11,7 @@
         <Component Id="Broker" Guid="85ABD9A6-2571-45EB-8880-4871385474D2">
           <File Id="BrokerExe" Source="$(var.Bin)/ThermalCoreTrace.exe" KeyPath="yes" />
           <File Id="SensorModule" Source="$(var.Bin)/IntelMSR.bin" />
+          <File Id="RyzenSensorModule" Source="$(var.Bin)/AMDFamily17.bin" />
           <ServiceInstall Id="TraceInstall" Name="ThermalCoreTrace" DisplayName="ThermalCore scheduler observations" Description="Reads CPU sensors during monitoring and observes thread placement on sustained heat." Type="ownProcess" Start="demand" ErrorControl="normal">
             <PermissionEx Sddl="D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;LCRP;;;IU)" />
           </ServiceInstall>
