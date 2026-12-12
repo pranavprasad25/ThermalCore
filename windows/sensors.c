@@ -59,27 +59,45 @@ BOOL read_sample(Sample *s, wchar_t *status, size_t capacity) {
         return FALSE;
     }
     HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, L"CoreTempMappingObjectEx");
-    CoreTemp data;
-    BOOL copied = FALSE;
-    if (mapping) {
-        const Extended *extended=MapViewOfFile(mapping,FILE_MAP_READ,0,0,sizeof(Extended));
-        if (extended) {
-            data=extended->base;
-            if (data.power && isfinite(extended->watts[0]) && extended->watts[0]>=0)
-                s->watts=extended->watts[0];
-            for (int i=0;i<s->cores;i++) {
-                float mhz=data.fsb*extended->ratio[i];
-                if (isfinite(mhz) && mhz>0 && mhz<10000) s->mhz[i]=mhz;
-            }
-            UnmapViewOfFile(extended); copied=TRUE;
-        } else {
-            void *view=MapViewOfFile(mapping,FILE_MAP_READ,0,0,sizeof(data));
-            if (view) { memcpy(&data,view,sizeof(data)); UnmapViewOfFile(view); copied=TRUE; }
-        }
-        CloseHandle(mapping);
+    if (!mapping) {
+        const wchar_t *message = GetLastError()==ERROR_FILE_NOT_FOUND
+            ? L"Start 64-bit Core Temp 1.21 or later to enable temperature monitoring."
+            : L"Cannot open Core Temp readings. Check that Core Temp is running in this Windows session.";
+        swprintf(status, capacity, L"%ls", message);
+        return FALSE;
     }
-    if (!copied || data.version < 2 || data.delta || data.sockets != 1 || data.cores != (DWORD)s->cores) {
-        swprintf(status, capacity, L"Waiting for Core Temp with absolute readings on one socket.");
+    CoreTemp data;
+    const Extended *extended=MapViewOfFile(mapping,FILE_MAP_READ,0,0,sizeof(Extended));
+    if (extended) {
+        data=extended->base;
+        if (data.power && isfinite(extended->watts[0]) && extended->watts[0]>=0)
+            s->watts=extended->watts[0];
+        for (int i=0;i<s->cores;i++) {
+            float mhz=data.fsb*extended->ratio[i];
+            if (isfinite(mhz) && mhz>0 && mhz<10000) s->mhz[i]=mhz;
+        }
+        UnmapViewOfFile(extended);
+    } else {
+        const CoreTemp *view=MapViewOfFile(mapping,FILE_MAP_READ,0,0,sizeof(data));
+        if (!view) {
+            CloseHandle(mapping);
+            swprintf(status, capacity, L"Cannot read Core Temp data. Restart Core Temp and check its version.");
+            return FALSE;
+        }
+        data=*view;
+        UnmapViewOfFile(view);
+    }
+    CloseHandle(mapping);
+    if (data.version < 2) {
+        swprintf(status, capacity, L"Update to 64-bit Core Temp 1.21 or later.");
+        return FALSE;
+    }
+    if (data.delta) {
+        swprintf(status, capacity, L"In Core Temp settings, turn off 'Show Delta to Tj.Max.' for absolute temperatures.");
+        return FALSE;
+    }
+    if (data.sockets != 1 || data.cores != (DWORD)s->cores) {
+        swprintf(status, capacity, L"Core Temp must report one socket and match the Windows physical-core count.");
         return FALSE;
     }
     for (int i=0; i<s->cores; ++i) {

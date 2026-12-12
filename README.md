@@ -4,8 +4,10 @@ ThermalCore is a Windows x64 background scheduler that watches per-core temperat
 
 ## Install ThermalCore for Windows
 
+The Windows tray app and its on-demand trace service are compiled from C. Setup and background monitoring require neither Python nor .NET. Core Temp supplies the per-core temperature readings. The Python instructions below are for the separate simulator and test tools.
+
 1. Download the **Windows setup ZIP**, right-click it, and choose **Extract All**. If an older portable ThermalCore is running, quit it from the tray first. [Download and setup guide](https://pranavprasad25.github.io/ThermalCore/)
-2. Start **64-bit Core Temp 1.21 or later**. Enable absolute per-core temperatures and configure Core Temp to start with Windows so readings are available after sign-in. [Get Core Temp](https://www.alcpu.com/CoreTemp/)
+2. Start **64-bit Core Temp 1.21 or later**. In its settings, turn off **Show Delta to Tj.Max.** and turn on **Start Core Temp with Windows** so readings are available after sign-in. [Get Core Temp](https://www.alcpu.com/CoreTemp/)
 3. Double-click `Setup.cmd` in the extracted folder and approve Windows Installer. Setup installs the scheduler and its trace service, then starts the tray app.
 4. Open the taskbar’s **^** menu and click the thermometer-chip icon. The floating monitor opens in the **top-right corner** with live readings and the last confirmed handoff. Close the panel to keep monitoring in the background, or choose **Quit ThermalCore** from the tray menu to stop for this session.
 

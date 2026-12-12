@@ -144,8 +144,9 @@ static void paint(HWND w) {
         line(dc,x,76+(i/cols)*23,r.right,23,value,color,DT_SINGLELINE);
     }
     line(dc,12,81+rows*23,r.right-10,42,v.last[0]?v.last:L"Waiting for the first confirmed handoff.",RGB(35,75,59),DT_WORDBREAK);
-    line(dc,12,125+rows*23,r.right-10,34,v.broker ? L"Automatic placement enabled" :
-        L"Monitor only. Run Setup.cmd to enable automatic placement.",RGB(65,85,69),DT_WORDBREAK);
+    const wchar_t *placement_status=L"Monitor only. Run Setup.cmd to enable automatic placement.";
+    if (v.broker) placement_status=v.valid ? L"Automatic placement enabled" : L"Automatic placement paused while readings are unavailable.";
+    line(dc,12,125+rows*23,r.right-10,34,placement_status,RGB(65,85,69),DT_WORDBREAK);
     SelectObject(dc,old); EndPaint(w,&ps);
 }
 

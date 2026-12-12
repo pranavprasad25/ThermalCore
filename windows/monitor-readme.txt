@@ -1,8 +1,11 @@
 ThermalCore for Windows x64
 
+The tray app and trace service are native Windows executables. Python and .NET
+are not required. Core Temp supplies the per-core temperatures.
+
 1. Right-click the ZIP and choose Extract All. Quit any older portable ThermalCore tray app first.
 2. Install 64-bit Core Temp 1.21 or newer from https://www.alcpu.com/CoreTemp/.
-   Set it to start with Windows and display absolute per-core temperatures.
+   Enable "Start Core Temp with Windows" and turn off "Show Delta to Tj.Max."
 3. Double-click Setup.cmd in the extracted folder and approve Windows Installer.
    Setup starts ThermalCore in the tray and registers it to start at sign-in.
 4. Click the thermometer-chip icon under the taskbar's hidden-icons arrow.
