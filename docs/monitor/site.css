@@ -79,3 +79,8 @@ footer { padding-block: 24px; color: var(--muted); font-size: 13px; }
   .readouts { gap: 6px; }
   .scope small { font-size: 11px; }
 }
+.archive { padding-block: 40px; }
+.archive h2 { font: 500 clamp(28px,3vw,40px)/1.2 Georgia,serif; }
+.archive p { color: var(--muted); line-height: 1.6; }
+.archive ul { list-style: none; padding: 0; }
+.archive li { padding-block: 12px; border-bottom: 1px solid var(--rule); }

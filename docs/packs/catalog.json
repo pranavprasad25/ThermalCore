@@ -1,0 +1,29 @@
+{
+  "packs": [
+    {
+      "number": 1,
+      "file": "thermalcore-pack-1.zip",
+      "sha256": "ef5213649394bf6908d7557573f055f3d312e8eca77357b9b40f4861fd1febcc"
+    }
+  ],
+  "versions": [
+    {
+      "version": "2.2.0",
+      "file": "thermalcore-2.2.0.zip",
+      "sha256": "f7e3654c7d2c612f5cf9071e1c162519336ef85e632cc5dc189f57708f1afa7d",
+      "through_pack": 0
+    },
+    {
+      "version": "2.1.1",
+      "file": "thermalcore-2.1.1.zip",
+      "sha256": "b2a79dfa7549b75d142460dc68d71388b7445f97560159ccc7150a0c495581a8",
+      "through_pack": 0
+    },
+    {
+      "version": "2.1.0",
+      "file": "thermalcore-2.1.0.zip",
+      "sha256": "a3a9d2f95cc4eda70c6578328db8d5f7b065ec65a4414d8a2433a58dafd6ea0c",
+      "through_pack": 0
+    }
+  ]
+}
