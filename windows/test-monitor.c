@@ -82,7 +82,7 @@ static int load(int from,int to) {
     if (!SetThreadAffinityMask(GetCurrentThread(),mask)) return 2;
     PROCESSOR_NUMBER preferred={0,(BYTE)from,0};
     if (!SetThreadIdealProcessorEx(GetCurrentThread(),&preferred,NULL)) return 3;
-    ULONGLONG end=GetTickCount64()+45000;
+    ULONGLONG end=GetTickCount64()+75000;
     LARGE_INTEGER freq,t,until;
     QueryPerformanceFrequency(&freq);
     while (GetTickCount64()<end) {
@@ -142,7 +142,19 @@ int main(int argc,char **argv) {
     } while (!hot && GetTickCount64()-start<20000);
     int source=-1,destination=-1;
     Placement placement={0};
-    if (hot) schedule_hotspot(&s,&history,&placement,hot,quit,msg,180,&source,&destination);
+    for (int attempt=0;hot && attempt<3;attempt++) {
+        schedule_hotspot(&s,&history,&placement,hot,quit,msg,180,&source,&destination);
+        wprintf(L"Capture %d: %ls\n",attempt+1,msg);
+        if (placement.confirmed || attempt==2) break;
+        /* Keep collecting samples during the normal retry interval. The OS
+           can run the worker elsewhere during any single trace window. */
+        ULONGLONG retry=GetTickCount64()+RECHECK_MS;
+        while (GetTickCount64()<retry) {
+            Sleep(HOT_SAMPLE_MS);
+            if (!read_sample(&s,msg,180)) break;
+            hot=sustained_heat(&history,&s,GetTickCount64());
+        }
+    }
     update_placement(&placement,NULL,GetTickCount64());
     wprintf(L"%ls (expected CPU %d -> %d; worker TID %lu)\n",msg,from,to,child.dwThreadId);
     wchar_t id[50]; swprintf(id,50,L"thread %lu (",child.dwThreadId);

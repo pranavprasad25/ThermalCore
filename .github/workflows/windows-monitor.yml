@@ -33,6 +33,7 @@ jobs:
             if ($LASTEXITCODE) { throw 'Check compilation failed.' }
             & "$root/check.exe"
             if ($LASTEXITCODE) { throw "Handoff verification returned $LASTEXITCODE" }
+            Start-Sleep -Seconds 15 # Allow the broker capture budget to reset between workloads.
             & "$root/check.exe" --package-handoff
             if ($LASTEXITCODE) { throw "Package-temperature handoff returned $LASTEXITCODE" }
             (Get-Service ThermalCoreTrace).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(75))

@@ -20,6 +20,15 @@ typedef struct {
 } Capture;
 static const GUID thread_events={0x3d6fa8d1,0xfe05,0x11d0,{0x9d,0xda,0x00,0xc0,0x4f,0xd7,0xba,0x7c}};
 
+/* Windows thread IDs often share their low bits. Keep distinct IDs in each
+   bucket so unrelated activity cannot overwrite the candidate's last CPU. */
+static LastRun *recent_thread(Capture *c,DWORD tid) {
+    unsigned start=((tid>>2)%256)*8;
+    for (unsigned i=start;i<start+8;i++)
+        if (!c->recent[i].tid || c->recent[i].tid==tid) return &c->recent[i];
+    return NULL;
+}
+
 static void WINAPI switching(EVENT_RECORD *event) {
     Capture *c=event->UserContext;
     unsigned cpu=event->BufferContext.ProcessorIndex;
@@ -30,8 +39,8 @@ static void WINAPI switching(EVENT_RECORD *event) {
     if (c->watch && (ids[0]==c->watch || ids[1]==c->watch) && (int)cpu==c->destination) c->observed=TRUE;
     LONGLONG now=event->EventHeader.TimeStamp.QuadPart;
     if (!c->watch && ids[0]) {
-        LastRun *last=&c->recent[ids[0] % 2048];
-        if (now>=last->time) *last=(LastRun){ids[0],cpu,now};
+        LastRun *last=recent_thread(c,ids[0]);
+        if (last && now>=last->time) *last=(LastRun){ids[0],cpu,now};
     }
     if (c->target[cpu]<0) return;
     if (ids[1] && ids[1]==c->running[cpu] && c->last[cpu] && now>c->last[cpu]) {
@@ -99,8 +108,8 @@ static DWORD capture(const Request *request, HANDLE quit, Reply *reply,HANDLE cl
         QueryPerformanceFrequency(&freq);
         for (int i=0;i<LANES;i++) for (int j=0;j<32;j++) {
             Usage u=c.usage[i][j];
-            LastRun last=c.recent[u.tid % 2048];
-            if (last.tid!=u.tid || last.cpu!=(unsigned)i) continue;
+            LastRun *last=recent_thread(&c,u.tid);
+            if (!u.tid || !last || last->tid!=u.tid || last->cpu!=(unsigned)i) continue;
             if (u.ticks>(ULONGLONG)freq.QuadPart/8 && u.ticks>winner->duration &&
                 belongs_to_client(u.tid,client,client_session))
                 *winner=(Candidate){u.tid,i,c.target[i],u.ticks};
