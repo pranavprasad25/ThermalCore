@@ -108,6 +108,32 @@ BOOL same_lane(Lane a,Lane b) {
     return a.present && b.present && a.set_id==b.set_id && a.core==b.core && a.tier==b.tier;
 }
 
+static BOOL has_headroom(const Sample *s,int src,int dst) {
+    return s->temp[dst]<DEST_LIMIT_C && s->temp[src]-s->temp[dst]>=GAP_C &&
+           s->load[dst]<=DEST_LOAD && s->load[src]>=s->load[dst]+LOAD_GAP;
+}
+
+static DWORD early_load(const Sample *s,int core) {
+    /* A single saturated thread can account for half of an SMT core's capacity. */
+    int lanes=0;
+    for (int i=0;i<LANES;i++) if (s->lane[i].present && s->lane[i].core==core && ++lanes==2)
+        return SMT_EARLY_LOAD;
+    return EARLY_LOAD;
+}
+
+static BOOL source_under_pressure(const Sample *s,Lane source) {
+    int c=source.core;
+    if (s->temp[c]>HOT_C && s->load[c]>=SOURCE_LOAD) return TRUE;
+    if (s->temp[c]<=WARM_C || s->mhz[c]<=0 || s->load[c]<early_load(s,c)) return FALSE;
+    /* Time the source independently of whether the prospective receiver stays unparked. */
+    for (int i=0;i<LANES;i++) {
+        Lane peer=s->lane[i];
+        if (peer.present && peer.tier==source.tier && peer.core!=c && s->mhz[peer.core]>0 &&
+            s->mhz[c]>=1.2f*s->mhz[peer.core]) return TRUE;
+    }
+    return FALSE;
+}
+
 uint64_t sustained_heat(HeatHistory *h,const Sample *s,ULONGLONG now) {
     if (!s || now<h->last || now-h->last>MAX_SAMPLE_GAP_MS) h->tracking=0;
     h->last=now;
@@ -116,7 +142,7 @@ uint64_t sustained_heat(HeatHistory *h,const Sample *s,ULONGLONG now) {
     uint64_t tracking=0, ready=0;
     for (int i=0;i<LANES;i++) {
         Lane lane=s->lane[i];
-        if (!lane.present || !lane.available || lane.tier==excluded || s->temp[lane.core]<=HOT_C) continue;
+        if (!lane.present || !lane.available || lane.tier==excluded || !source_under_pressure(s,lane)) continue;
         uint64_t bit=UINT64_C(1)<<i;
         tracking|=bit;
         if (!(h->tracking & bit) || !same_lane(h->identity[i],lane)) h->since[i]=now;
@@ -130,18 +156,36 @@ uint64_t sustained_heat(HeatHistory *h,const Sample *s,ULONGLONG now) {
 int cooler_allowed(const Sample *s, int from, DWORD_PTR mask) {
     if (from<0 || from>=LANES) return -1;
     const Lane src = s->lane[from];
-    if (!src.present || !src.available || s->temp[src.core]<=HOT_C || src.tier==excluded_tier(s)) return -1;
+    if (!src.present || !src.available || !source_under_pressure(s,src) || src.tier==excluded_tier(s)) return -1;
     int best=-1;
     for (int i=0;i<LANES;i++) {
         Lane d=s->lane[i];
         if (!(mask & ((DWORD_PTR)1<<i)) || !d.present || !d.available || d.core==src.core || d.tier!=src.tier) continue;
-        if (s->temp[d.core]>s->temp[src.core]-GAP_C || s->temp[d.core]>=DEST_LIMIT_C || s->load[d.core]>45) continue;
-        if (best<0 || s->temp[d.core]<s->temp[s->lane[best].core] ||
-            (s->temp[d.core]==s->temp[s->lane[best].core] && s->load[d.core]<s->load[s->lane[best].core])) best=i;
+        if (!has_headroom(s,src.core,d.core) ||
+            (s->temp[src.core]<=HOT_C && (s->mhz[d.core]<=0 || s->mhz[src.core]<1.2f*s->mhz[d.core]))) continue;
+        /* Ten extra load points cost one degree of margin among eligible receivers. */
+        int prev=best<0 ? d.core : s->lane[best].core;
+        if (best<0 || s->temp[d.core]+0.1f*s->load[d.core]<s->temp[prev]+0.1f*s->load[prev]) best=i;
     }
     return best;
 }
 
 int cooler_lane(const Sample *s, int from) {
     return cooler_allowed(s,from,~(DWORD_PTR)0);
+}
+
+uint64_t hotspot_lanes(const Sample *s,uint64_t ready) {
+    uint64_t lanes=0;
+    int best=-1;
+    for (int i=0;i<LANES;i++) {
+        uint64_t bit=UINT64_C(1)<<i;
+        if (!(ready & bit) || cooler_lane(s,i)<0) continue;
+        int c=s->lane[i].core;
+        if (best<0 || s->temp[c]>s->temp[best] ||
+            (s->temp[c]==s->temp[best] && s->load[c]>s->load[best])) {
+            best=c; lanes=0;
+        }
+        if (c==best) lanes|=bit;
+    }
+    return lanes;
 }

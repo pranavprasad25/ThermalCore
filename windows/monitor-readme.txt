@@ -10,12 +10,16 @@ ThermalCore for Windows x64
 
 ThermalCore samples temperatures in the background while you are signed in
 and your PC is awake. It samples every 2 seconds, switching to 1 second during a
-hot streak. If the same core stays above 85 C for 7 seconds, it alerts and looks for a busy app thread there. Cooling,
-missing readings, or a sampling gap longer than 3.5 seconds restart the timer.
-It rechecks the source, then asks Windows to move the thread to a different
-core of the same class, at least 8 C cooler, below 85 C and at most 45% loaded.
-The panel records a handoff when Windows observes the thread on that CPU.
-If there is no suitable destination or Windows declines, the app keeps watching.
+hot streak. For seven seconds, the source must exceed 85 C at 45% load or more,
+or exceed 80 C at 70% load (45% on SMT cores) with a clock at least 20%
+faster than a same-class peer. The chosen receiver must meet the same clock
+gap for an early move. Missing clock data disables the earlier trigger.
+The tray identifies one busy thread on the hottest eligible source. Its
+same-class receiver must be below 80 C, at least 6 C cooler, at most 40%
+loaded and at least 25 percentage points less loaded. The panel shows a
+confirmed arrival and tracks both cores' temperatures. The preference is
+temporary and is released early if the receiver warms by 6 C or reaches 80 C.
+The pair stays reserved until both cores are at or below 80 C for 7 seconds.
 
 Live scheduling requires one socket and processor group, matching per-core
 sensors, and at least two available cores of the same class. The highest
