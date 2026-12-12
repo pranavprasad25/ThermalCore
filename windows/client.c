@@ -51,6 +51,9 @@ DWORD request_temperatures(Temperatures *t,HANDLE quit) {
     return error;
 }
 
+#ifdef THERMALCORE_TEST
+#define sample_switches sample_windows_switches
+#endif
 DWORD sample_switches(uint64_t hot,HANDLE quit,Candidate *winner,DWORD watch,int destination,BOOL *observed) {
     Request req={.hot=hot,.watch=watch,.destination=destination}; Reply reply={0};
     DWORD error=query(&req,&reply,quit);

@@ -7,6 +7,23 @@
    always uses its installed service and Windows performance counters. */
 BOOL read_windows_sample(Sample *s,wchar_t *status,size_t capacity);
 static Sample fixture;
+static HANDLE fixture_worker;
+static DWORD_PTR fixture_source,fixture_allowed;
+DWORD sample_windows_switches(uint64_t hot,HANDLE quit,Candidate *winner,DWORD watch,int destination,BOOL *observed);
+
+DWORD sample_switches(uint64_t hot,HANDLE quit,Candidate *winner,DWORD watch,int destination,BOOL *observed) {
+    /* Reproduce a worker running on the fixture's hot core. Windows is free
+       to ignore an initial ideal-CPU hint on a busy runner. Widen the worker's
+       mask before production reads its allowed CPUs and requests placement. */
+    if (hot && !SetThreadAffinityMask(fixture_worker,fixture_source)) return GetLastError();
+    DWORD error=sample_windows_switches(hot,quit,winner,watch,destination,observed);
+    if (hot && !SetThreadAffinityMask(fixture_worker,fixture_allowed)) return GetLastError();
+    if (hot && !error && winner->thread!=GetThreadId(fixture_worker)) {
+        wprintf(L"Capture selected TID %lu; fixture TID %lu\n",winner->thread,GetThreadId(fixture_worker));
+        winner->thread=0;
+    }
+    return error;
+}
 BOOL read_sample(Sample *s,wchar_t *status,size_t capacity) {
     if (fixture.cores) { *s=fixture; return TRUE; }
     return read_windows_sample(s,status,capacity);
@@ -130,6 +147,9 @@ int main(int argc,char **argv) {
     swprintf(command,2*MAX_PATH,L"\"%ls\" %d %d",path,from,to);
     STARTUPINFOW si={0}; si.cb=sizeof(si); PROCESS_INFORMATION child;
     if (!CreateProcessW(path,command,NULL,NULL,FALSE,0,NULL,NULL,&si,&child)) return 8;
+    fixture_worker=child.hThread;
+    fixture_source=(DWORD_PTR)1<<from;
+    fixture_allowed=fixture_source|((DWORD_PTR)1<<to);
     HANDLE quit=CreateEventW(NULL,TRUE,FALSE,NULL);
     HeatHistory history={0}; uint64_t hot=0;
     ULONGLONG start=GetTickCount64();
