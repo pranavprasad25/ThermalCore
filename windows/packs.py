@@ -23,10 +23,19 @@ def render(catalog):
         f'<li><a href="packs/{v["file"]}">ThermalCore {v["version"]} · Windows x64 ZIP</a></li>'
         for v in catalog["versions"][:3]
     )
+    release = catalog["versions"][0]
+    release_link = ""
+    if release["through_pack"] == number:
+        version = release["version"]
+        release_link = (
+            f' · <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/v{version}">'
+            f'Version {version} release notes</a>'
+        )
     sections = {
         "current-pack": (
             f'<a class="primary" href="packs/{latest["file"]}">Download Windows pack {number}</a>\n'
-            '<p class="filemeta">Full Windows x64 installer · <a href="packs/catalog.json">SHA-256 checksums</a></p>'
+            '<p class="filemeta">Full Windows x64 installer · <a href="packs/catalog.json">SHA-256 checksums</a>'
+            f'{release_link}</p>'
         ),
         "version-archive": f"<ul>\n{archive}\n</ul>",
     }

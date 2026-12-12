@@ -9,9 +9,21 @@
       "number": 2,
       "file": "thermalcore-pack-2.zip",
       "sha256": "1fa2fd51c44a68c6e70b02effbfdc0337cf74f19a318434aa8ea16394b19a216"
+    },
+    {
+      "number": 3,
+      "file": "thermalcore-pack-3.zip",
+      "sha256": "c571d4da916f9c626780c3dfa2dd9a74a0da7d9308fa8f7de190799452691560"
     }
   ],
   "versions": [
+    {
+      "version": "3.0.0",
+      "file": "thermalcore-pack-3.zip",
+      "sha256": "c571d4da916f9c626780c3dfa2dd9a74a0da7d9308fa8f7de190799452691560",
+      "from_pack": 1,
+      "through_pack": 3
+    },
     {
       "version": "2.2.0",
       "file": "thermalcore-2.2.0.zip",
