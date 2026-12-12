@@ -1,4 +1,4 @@
-"""Open a small always-on-top Windows panel with live Core Temp readings."""
+"""Open a small always-on-top Windows panel with live ThermalCore readings."""
 
 import argparse
 import csv
@@ -177,7 +177,7 @@ def main():
             status.configure(text=f"{count} physical cores   ·   {len(processors)} logical CPUs")
         except (ValueError, OSError, RuntimeError):
             summary.configure(text="Live readings unavailable")
-            status.configure(text="Waiting for Core Temp")
+            status.configure(text="Waiting for ThermalCore")
             for i in range(count):
                 table.item(str(i), values=(i, "—", "—", "—"), tags=())
         if args.csv:

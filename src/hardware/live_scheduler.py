@@ -57,12 +57,12 @@ class LiveWorkerScheduler:
 
 
 def next_frame(hardware, count, previous):
-    """Core Temp exposes no sequence number. Require a changed published payload."""
+    """Require a changed payload across calibration samples."""
     deadline = time.monotonic() + 3
     while True:
         frame = hardware.sample(count)
         if frame != previous:
             return frame
         if time.monotonic() >= deadline:
-            raise RuntimeError("Core Temp frame did not change; live feedback is inconclusive.")
+            raise RuntimeError("ThermalCore frame did not change; live feedback is inconclusive.")
         time.sleep(.1)

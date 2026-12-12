@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $tray = Get-Process -Id $TrayProcessId
-$targets = @($tray) + @(Get-Process -Name 'Core Temp' -ErrorAction SilentlyContinue)
+$targets = @($tray) + @(Get-Process -Name 'ThermalCoreTrace' -ErrorAction SilentlyContinue)
 $rows = foreach ($i in 1..$Samples) {
     foreach ($p in $targets) {
         $p.Refresh()
@@ -18,8 +18,6 @@ $rows = foreach ($i in 1..$Samples) {
             Time = [Diagnostics.Stopwatch]::GetTimestamp()
         }
     }
-    $broker = Get-Process -Name ThermalCoreTrace -ErrorAction SilentlyContinue
-    if ($broker) { throw 'Broker is active. This measurement requires the ordinary monitoring state.' }
     if ($i -lt $Samples) { Start-Sleep -Seconds $IntervalSeconds }
 }
 foreach ($group in $rows | Group-Object Name) {

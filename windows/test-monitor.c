@@ -1,8 +1,17 @@
-/* Disposable Windows CI runner only. Core Temp input is a fixture; the worker,
+/* Disposable Windows CI runner only. Thermal input is an in-process fixture; the worker,
    kernel context switches, installed service and scheduler are real. */
 #include "thermal.h"
 #undef NDEBUG
 #include <assert.h>
+/* This substitution is linked only into check.exe. The production monitor
+   always uses its installed service and Windows performance counters. */
+BOOL read_windows_sample(Sample *s,wchar_t *status,size_t capacity);
+static Sample fixture;
+BOOL read_sample(Sample *s,wchar_t *status,size_t capacity) {
+    if (fixture.cores) { *s=fixture; return TRUE; }
+    return read_windows_sample(s,status,capacity);
+}
+
 static void policy_test(void) {
     Sample s={0}; s.cores=4;
     s.lane[0]=(Lane){1,0,0,TRUE,TRUE}; s.lane[1]=(Lane){2,0,0,TRUE,TRUE};
@@ -79,13 +88,14 @@ int main(int argc,char **argv) {
     if (argc==3) return load(atoi(argv[1]),atoi(argv[2]));
     policy_test();
     Sample s; wchar_t msg[180]={0};
-    read_sample(&s,msg,180);
+    ZeroMemory(&s,sizeof(s)); read_topology(&s);
     wprintf(L"Topology reports %d physical cores. Initial status: %ls\n",s.cores,msg);
     if (argc==2 && strcmp(argv[1],"--sample")==0) {
+        read_sample(&s,msg,180); Sleep(1100);
         if (!read_sample(&s,msg,180)) { wprintf(L"%ls\n",msg); return 1; }
         for (int i=0;i<LANES;i++) if (s.lane[i].present)
-            wprintf(L"CPU %d core %u class %u: %.1f C, load %lu%%\n",
-                    i,s.lane[i].core,s.lane[i].tier,s.temp[s.lane[i].core],s.load[s.lane[i].core]);
+            wprintf(L"CPU %d core %u class %u: %.1f C, load %lu%% %.0f MHz\n",
+                    i,s.lane[i].core,s.lane[i].tier,s.temp[s.lane[i].core],s.load[s.lane[i].core],s.mhz[s.lane[i].core]);
         return 0;
     }
     int from=-1,to=-1;
@@ -97,17 +107,11 @@ int main(int argc,char **argv) {
         if (to>=0) from=i; else { s.temp[s.lane[i].core]=55; s.load[s.lane[i].core]=0; }
     }
     if (from<0) { puts("No same-class test pair."); return 4; }
-    HANDLE map=CreateFileMappingW(INVALID_HANDLE_VALUE,NULL,PAGE_READWRITE,0,4096,L"CoreTempMappingObjectEx");
-    if (!map || GetLastError()==ERROR_ALREADY_EXISTS) return 5;
-    BYTE *view=MapViewOfFile(map,FILE_MAP_WRITE,0,0,4096);
-    if (!view) return 6;
-    DWORD cores=(DWORD)s.cores,one=1,two=2;
-    memcpy(view+1536,&cores,4); memcpy(view+1540,&one,4);
-    memcpy(view+2688,&two,4);
-    DWORD source_load=80;
-    memcpy(view+4*s.lane[from].core,&source_load,4);
-    for (int i=0;i<s.cores;i++) { float temp=i==s.lane[from].core ? 86 : 55; memcpy(view+1544+4*i,&temp,4); }
-    if (!read_sample(&s,msg,180)) { wprintf(L"%ls\n",msg); return 7; }
+    fixture=s;
+    for (int i=0;i<s.cores;i++) {
+        fixture.temp[i]=i==s.lane[from].core ? 86 : 55;
+        fixture.load[i]=i==s.lane[from].core ? 80 : 0;
+    }
     wchar_t path[MAX_PATH],command[2*MAX_PATH];
     GetModuleFileNameW(NULL,path,MAX_PATH);
     swprintf(command,2*MAX_PATH,L"\"%ls\" %d %d",path,from,to);
@@ -132,6 +136,5 @@ int main(int argc,char **argv) {
     BOOL ok=source==s.lane[from].core && destination==s.lane[to].core && wcsstr(msg,id);
     TerminateProcess(child.hProcess,0); WaitForSingleObject(child.hProcess,5000);
     CloseHandle(child.hThread); CloseHandle(child.hProcess); CloseHandle(quit);
-    UnmapViewOfFile(view); CloseHandle(map);
     return ok ? 0 : 9;
 }

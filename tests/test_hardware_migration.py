@@ -9,7 +9,7 @@ from examples.hardware_migration_demo import check_sensor_mapping
 from examples.live_scheduler_demo import run as run_live
 from examples.windows_cpu_topology import calibrated_cpus, report, verification_pairs
 from src.hardware.windows import (
-    CoreTempData, CoreTempExtendedData, Processor, WindowsHardware,
+    SensorFrame, Processor, WindowsHardware,
     _decode_cpu_sets, core_temp_channels, live_migration_processors, select_pair,
 )
 
@@ -94,17 +94,15 @@ class TestHardwareMigration(unittest.TestCase):
                 _decode_cpu_sets(data, 1 << 3)
 
     def test_extended_packet_reports_clocks_and_optional_power(self):
-        packet = bytearray(4740)
-        struct.pack_into("<IIff", packet, 1536, 2, 1, 49, 52)
-        struct.pack_into("<f", packet, 2576, 100)
-        struct.pack_into("<BBBBI", packet, 2684, 0, 0, 1, 1, 2)
-        struct.pack_into("<f", packet, 3204, 14.5)
-        struct.pack_into("<ff", packet, 3716, 31, 0)
-        data = CoreTempExtendedData.from_buffer_copy(packet)
+        packet = bytearray(792)
+        struct.pack_into("<IIQff", packet, 0, 2, 2, 1000, 49, 52)
+        struct.pack_into("<ff", packet, 528, 3100, 0)
+        struct.pack_into("<f", packet, 784, 14.5)
+        data = SensorFrame.from_buffer_copy(packet)
         telemetry = data.telemetry(2)
         self.assertEqual(telemetry.clock_mhz, (3100, None))
         self.assertEqual(telemetry.package_watts, 14.5)
-        data.power = 0
+        data.watts = 0
         self.assertIsNone(data.telemetry(2).package_watts)
 
     def test_report_uses_logical_load_for_sibling_headroom(self):
@@ -138,20 +136,18 @@ class TestHardwareMigration(unittest.TestCase):
             self.assertNotEqual(a.physical, b.physical)
             self.assertEqual(a.efficiency, b.efficiency)
 
-    def test_core_temp_layout_and_units(self):
-        # Build an SDK-layout packet independently of the decoder, including non-zero
-        # surrounding fields so an offset error cannot yield two plausible readings.
-        packet = bytearray(2692)
-        struct.pack_into("<II", packet, 0, 85, 12)
-        struct.pack_into("<IIff", packet, 1536, 2, 1, 104, 122)
-        struct.pack_into("<BBBBI", packet, 2684, 1, 0, 1, 1, 2)
-        data = CoreTempData.from_buffer_copy(packet)
-        self.assertEqual(data.readings(2), ((40, 50), (85, 12)))
+    def test_native_frame_checks_topology_units_and_consistency(self):
+        packet = bytearray(792)
+        struct.pack_into("<IIQff", packet, 0, 2, 2, 1000, 40, 50)
+        struct.pack_into("<II", packet, 272, 85, 12)
+        data = SensorFrame.from_buffer_copy(packet)
+        self.assertEqual(data.telemetry(2).temperatures, (40, 50))
+        self.assertEqual(data.telemetry(2).loads, (85, 12))
         with self.assertRaises(ValueError):
-            data.readings(3)
-        data.delta = 1
+            data.telemetry(3)
+        data.sequence = 3
         with self.assertRaises(ValueError):
-            data.readings(2)
+            data.telemetry(2)
 
     def test_pair_excludes_siblings_and_unavailable_processors(self):
         cpus = [Processor(0, 0, 1, True, False), Processor(1, 0, 1, True, False),

@@ -27,7 +27,7 @@ def verification_pairs(processors):
 
 def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True, on_probe=None,
                     same_class_only=False, hash_rates=None):
-    """Return calibrated logical lanes and their Core Temp channel ordinals."""
+    """Return calibrated logical lanes and their ThermalCore channel ordinals."""
     def confirm(first, second):
         options = {"on_probe": on_probe} if on_probe else {}
         if hash_rates is not None:
@@ -39,7 +39,7 @@ def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True
 
     verified = {p.physical for p in pair} if confirm(*pair) else set()
     if require_initial and not verified:
-        raise RuntimeError("Initial Core Temp mapping inconclusive.")
+        raise RuntimeError("Initial ThermalCore mapping inconclusive.")
     candidates = topology
     if same_class_only:
         candidates = tuple(cpu for cpu in topology if cpu.efficiency == pair[0].efficiency)
@@ -54,11 +54,11 @@ def calibrated_cpus(hardware, topology, pair, *, all_cores, require_initial=True
             if reference is not None and cpu.physical not in verified and confirm(reference, cpu):
                 verified.add(cpu.physical)
     if len(verified) < 2:
-        raise RuntimeError("Core Temp calibration did not confirm two physical cores.")
+        raise RuntimeError("ThermalCore calibration did not confirm two physical cores.")
     mapping = core_temp_channels(topology)
     channels = {p.logical: mapping[p.physical] for p in representatives if p.physical in verified}
     print(f"Calibrated {len(channels)}/{len(representatives)} eligible physical cores. "
-          f"Logical CPU to Core Temp channel: {channels}", flush=True)
+          f"Logical CPU to ThermalCore channel: {channels}", flush=True)
     return channels
 
 

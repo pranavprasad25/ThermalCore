@@ -9,7 +9,13 @@
 #define HEAT_ALERT (WM_APP+4)
 static const wchar_t class_name[]=L"ThermalCore.Resident.2";
 static CRITICAL_SECTION lock;
-static HANDLE quit, worker;
+static HANDLE quit, worker, update_thread;
+static HWND toggle_button, update_button;
+static BOOL stopping, prompting;
+DWORD WINAPI check_update(void *unused);
+#define MONITOR_STOPPED (WM_APP+5)
+#define TOGGLE 101
+#define CHECK_UPDATE 102
 static NOTIFYICONDATAW icon;
 static UINT taskbar_created;
 static HFONT font, heading;
@@ -22,8 +28,22 @@ typedef struct {
 } View;
 static View live;
 
+/* Optional diagnostics can read this session's most recent complete frame.
+   The scheduler never consumes data from this mapping. */
+typedef struct {
+    volatile LONG sequence;
+    DWORD cores;
+    ULONGLONG time_ms;
+    float temp[LANES];
+    DWORD load[LANES];
+    float mhz[LANES], watts;
+} SensorFrame;
+
 static DWORD WINAPI monitor(void *arg) {
     HWND window=arg;
+    HANDLE map=CreateFileMappingW(INVALID_HANDLE_VALUE,NULL,PAGE_READWRITE,0,sizeof(SensorFrame),L"Local\\\\ThermalCore.Telemetry.1");
+    SensorFrame *frame=NULL;
+    if (map && GetLastError()!=ERROR_ALREADY_EXISTS) frame=MapViewOfFile(map,FILE_MAP_WRITE,0,0,sizeof(*frame));
     View next={0};
     next.source=next.destination=-1;
     HeatHistory history={0};
@@ -65,11 +85,28 @@ static DWORD WINAPI monitor(void *arg) {
             else if (!ready && history.tracking) wcscpy(next.status,L"Checking whether heat and CPU load persist for 7 seconds.");
             else if (!ready) wcscpy(next.status,L"Monitoring core temperatures, load and clock speeds.");
         }
+        if (frame) {
+            InterlockedIncrement(&frame->sequence);
+            frame->cores=next.valid ? (DWORD)next.sample.cores : 0;
+            frame->time_ms=now;
+            memcpy(frame->temp,next.sample.temp,sizeof(frame->temp));
+            memcpy(frame->load,next.sample.load,sizeof(frame->load));
+            memcpy(frame->mhz,next.sample.mhz,sizeof(frame->mhz));
+            frame->watts=next.sample.watts;
+            InterlockedIncrement(&frame->sequence);
+        }
         EnterCriticalSection(&lock); live=next; LeaveCriticalSection(&lock);
         if (IsWindowVisible(window)) PostMessageW(window,REFRESH,0,0);
         if (WaitForSingleObject(quit,history.tracking || placement.thread ? HOT_SAMPLE_MS : SAMPLE_MS)!=WAIT_TIMEOUT) break;
     }
     update_placement(&placement,NULL,GetTickCount64());
+    if (frame) {
+        InterlockedIncrement(&frame->sequence); frame->cores=0; InterlockedIncrement(&frame->sequence);
+        UnmapViewOfFile(frame);
+    }
+    if (map) CloseHandle(map);
+    close_counters();
+    PostMessageW(window,MONITOR_STOPPED,0,0);
     return 0;
 }
 
@@ -92,7 +129,7 @@ static void layout(HWND w,BOOL show) {
     int cols=cores>16 ? 3 : cores>10 ? 2 : 1;
     int rows=(cores+cols-1)/cols;
     int width=min(area.right-area.left-16,max(390,cols*285));
-    int height=min(area.bottom-area.top-16,197+rows*23);
+    int height=min(area.bottom-area.top-16,241+rows*23);
     SetWindowPos(w,HWND_TOPMOST,area.right-width-8,area.top+8,width,height,SWP_NOACTIVATE|(show?SWP_SHOWWINDOW:0));
     if (show) SetForegroundWindow(w);
 }
@@ -128,32 +165,86 @@ static void paint(HWND w) {
     for (int i=0;i<v.sample.cores;i++) if (tier[i]>lowest && tier[i]<highest) intermediate=TRUE;
     for (int i=0;i<v.sample.cores;i++) {
         wchar_t value[64];
-        if (v.valid) {
-            const wchar_t *label=highest==lowest ? L"Uniform" : tier[i]==lowest ? L"Normal" :
-                intermediate && tier[i]==highest ? L"Ultra" : L"Performance";
-            swprintf(value,64,L"#%d  %ls  %.1f °C  %lu%%",i,label,v.sample.temp[i],v.sample.load[i]);
-            if (v.sample.mhz[i]>0) {
-                size_t n=wcslen(value);
-                swprintf(value+n,64-n,L"   %.2f GHz",v.sample.mhz[i]/1000);
-            }
-        }
-        else swprintf(value,64,L"Core %d    —",i);
+        const wchar_t *label=highest==lowest ? L"Uniform" : tier[i]==lowest ? L"Normal" :
+            intermediate && tier[i]==highest ? L"Ultra" : L"Performance";
+        wchar_t temp[16]=L"— °C", load[16]=L"— %", clock[20]=L"— GHz";
+        if (v.sample.temp[i]>0) swprintf(temp,16,L"%.1f °C",v.sample.temp[i]);
+        if (v.sample.load[i]<=100) swprintf(load,16,L"%lu%%",v.sample.load[i]);
+        if (v.sample.mhz[i]>0) swprintf(clock,20,L"%.2f GHz",v.sample.mhz[i]/1000);
+        swprintf(value,64,L"#%d  %ls  %ls  %ls  %ls",i,label,temp,load,clock);
         COLORREF color=v.valid && i==v.destination ? RGB(0,108,91) :
             v.valid && (i==v.source || v.sample.temp[i]>HOT_C) ? RGB(165,65,13) : RGB(45,58,52);
         int x=12+(i%cols)*(r.right-20)/cols;
         line(dc,x,76+(i/cols)*23,r.right,23,value,color,DT_SINGLELINE);
     }
-    line(dc,12,81+rows*23,r.right-10,42,v.last[0]?v.last:L"Waiting for the first confirmed handoff.",RGB(35,75,59),DT_WORDBREAK);
+    line(dc,12,81+rows*23,r.right-10,42,v.last[0]?v.last:(worker ? L"Waiting for the first confirmed handoff." : L""),RGB(35,75,59),DT_WORDBREAK);
     const wchar_t *placement_status=L"Monitor only. Run Setup.cmd to enable automatic placement.";
     if (v.broker) placement_status=v.valid ? L"Automatic placement enabled" : L"Automatic placement paused while readings are unavailable.";
-    line(dc,12,125+rows*23,r.right-10,34,placement_status,RGB(65,85,69),DT_WORDBREAK);
+    line(dc,12,125+rows*23,r.right-10,34,worker ? placement_status : L"Monitoring is off.",RGB(65,85,69),DT_WORDBREAK);
     SelectObject(dc,old); EndPaint(w,&ps);
+}
+
+static void toggle_monitor(HWND w) {
+    if (prompting || stopping) return;
+    if (worker) {
+        stopping=TRUE;
+        SetEvent(quit);
+        SetWindowTextW(toggle_button,L"Stopping…");
+        EnableWindow(toggle_button,FALSE);
+        return;
+    }
+    prompting=TRUE;
+    int answer=MessageBoxW(w,L"Allow ThermalCore to read CPU sensors and request placement on cooler cores until you stop monitoring?",
+                           L"Start ThermalCore monitoring?",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2);
+    prompting=FALSE;
+    if (answer!=IDYES) return;
+    ResetEvent(quit);
+    EnterCriticalSection(&lock);
+    wcscpy(live.status,L"Reading CPU sensors…");
+    LeaveCriticalSection(&lock);
+    worker=CreateThread(NULL,0,monitor,w,0,NULL);
+    if (!worker) wcscpy(live.status,L"Could not start monitoring. Select Start monitoring to retry.");
+    SetWindowTextW(toggle_button,worker ? L"Stop monitoring" : L"Start monitoring");
+    InvalidateRect(w,NULL,TRUE);
+}
+
+static void open_panel(HWND w) {
+    layout(w,TRUE);
+    if (!worker) toggle_monitor(w);
 }
 
 static LRESULT CALLBACK dispatch(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if (taskbar_created && msg==taskbar_created) { tray(w,NIM_ADD); return 0; }
     switch(msg) {
+    case WM_SIZE: {
+        int width=LOWORD(lp),height=HIWORD(lp);
+        MoveWindow(toggle_button,12,height-34,138,26,TRUE);
+        MoveWindow(update_button,width-174,height-34,162,26,TRUE);
+        return 0;
+    }
+    case WM_COMMAND:
+        if (LOWORD(wp)==TOGGLE) toggle_monitor(w);
+        if (LOWORD(wp)==CHECK_UPDATE && !update_thread) {
+            update_thread=CreateThread(NULL,0,check_update,NULL,0,NULL);
+            SetWindowTextW(update_button,update_thread ? L"Checking…" : L"Check failed. Retry");
+            if (update_thread) { EnableWindow(update_button,FALSE); SetTimer(w,3,150,NULL); }
+        }
+        return 0;
+    case MONITOR_STOPPED:
+        if (worker) { WaitForSingleObject(worker,INFINITE); CloseHandle(worker); worker=NULL; }
+        stopping=FALSE;
+        ZeroMemory(&live,sizeof(live));
+        wcscpy(live.status,L"Select Start monitoring to read temperature, load and frequency.");
+        SetWindowTextW(toggle_button,L"Start monitoring"); EnableWindow(toggle_button,TRUE);
+        layout(w,FALSE); InvalidateRect(w,NULL,TRUE);
+        return 0;
     case WM_TIMER:
+        if (wp==3 && update_thread && WaitForSingleObject(update_thread,0)==WAIT_OBJECT_0) {
+            DWORD result=0; GetExitCodeThread(update_thread,&result);
+            CloseHandle(update_thread); update_thread=NULL; KillTimer(w,3);
+            SetWindowTextW(update_button,result==2 ? L"New update available" : result==1 ? L"Up to date" : L"Check failed. Retry");
+            EnableWindow(update_button,TRUE);
+        }
         if (wp==1) tray(w,NIM_ADD);
         if (wp==2) {
             KillTimer(w,2);
@@ -161,7 +252,7 @@ static LRESULT CALLBACK dispatch(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             if (!IsWindowVisible(w)) SetProcessWorkingSetSize(GetCurrentProcess(),(SIZE_T)-1,(SIZE_T)-1);
         }
         return 0;
-    case SHOW_PANEL: layout(w,TRUE); return 0;
+    case SHOW_PANEL: open_panel(w); return 0;
     case REFRESH:
         if (IsWindowVisible(w)) { layout(w,FALSE); InvalidateRect(w,NULL,TRUE); }
         return 0;
@@ -180,14 +271,14 @@ static LRESULT CALLBACK dispatch(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         SetTimer(w,2,8000,NULL);
         return 0;
     case TRAY_EVENT:
-        if (LOWORD(lp)==NIN_SELECT || LOWORD(lp)==NIN_KEYSELECT) layout(w,TRUE);
+        if (LOWORD(lp)==NIN_SELECT || LOWORD(lp)==NIN_KEYSELECT) open_panel(w);
         if (LOWORD(lp)==WM_CONTEXTMENU) {
             POINT point; GetCursorPos(&point); SetForegroundWindow(w);
             HMENU menu=CreatePopupMenu();
             AppendMenuW(menu,MF_STRING,1,L"Open monitor"); AppendMenuW(menu,MF_STRING,2,L"Quit ThermalCore");
             UINT choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,w,NULL);
             DestroyMenu(menu); PostMessageW(w,WM_NULL,0,0);
-            if (choice==1) layout(w,TRUE);
+            if (choice==1) open_panel(w);
             if (choice==2) DestroyWindow(w);
         }
         return 0;
@@ -222,12 +313,17 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE prev,LPSTR cmd,int display) {
     icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP|NIF_SHOWTIP; icon.uCallbackMessage=TRAY_EVENT;
     wcscpy(icon.szTip,L"ThermalCore | Background CPU monitor"); tray(w,NIM_ADD);
     SetTimer(w,2,8000,NULL);
-    worker=CreateThread(NULL,0,monitor,w,0,NULL);
-    if (!worker) { DestroyWindow(w); return 1; }
+    toggle_button=CreateWindowW(L"BUTTON",L"Start monitoring",WS_CHILD|WS_VISIBLE|WS_TABSTOP,
+        0,0,0,0,w,(HMENU)TOGGLE,instance,NULL);
+    update_button=CreateWindowW(L"BUTTON",L"Check for updates",WS_CHILD|WS_VISIBLE|WS_TABSTOP,
+        0,0,0,0,w,(HMENU)CHECK_UPDATE,instance,NULL);
+    if (!toggle_button || !update_button) { DestroyWindow(w); return 1; }
     MSG msg;
     while (GetMessageW(&msg,NULL,0,0)>0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
-    SetEvent(quit); WaitForSingleObject(worker,INFINITE);
-    CloseHandle(worker); CloseHandle(quit); CloseHandle(mutex); DeleteCriticalSection(&lock);
+    SetEvent(quit);
+    if (worker) { WaitForSingleObject(worker,INFINITE); CloseHandle(worker); }
+    if (update_thread) CloseHandle(update_thread);
+    CloseHandle(quit); CloseHandle(mutex); DeleteCriticalSection(&lock);
     DeleteObject(font); DeleteObject(heading); DeleteObject(paper);
     return 0;
 }

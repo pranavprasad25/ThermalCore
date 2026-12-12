@@ -2,13 +2,15 @@
 
 The first experiment reads physical CPU temperature sensors and moves one hashing thread at a fixed point. The live scheduler experiment below lets the Day 5 planner decide when to move the thread.
 
+The recorded traces below used the previous Core Temp sensor provider. Current builds publish sensor frames from the ThermalCore tray after you approve monitoring.
+
 ## Run it on the i7-13620H laptop
 
-With Core Temp open, run `python -B -m examples.windows_cpu_topology` for a one-second snapshot of every logical CPU. Read across each row for its physical core, efficiency class, proposed sensor channel, physical-core temperature and load, logical CPU utilization, and available percentage points under Day 5's utilization limit. Logical CPUs with the same physical core share one sensor. Their utilization and headroom are tracked separately.
+With ThermalCore monitoring active, run `python -B -m examples.windows_cpu_topology` for a one-second snapshot of every logical CPU. Read across each row for its physical core, efficiency class, proposed sensor channel, physical-core temperature and load, logical CPU utilization, and available percentage points under Day 5's utilization limit. Logical CPUs with the same physical core share one sensor. Their utilization and headroom are tracked separately.
 
-Use `python -B -m examples.windows_cpu_topology --verify` to corroborate sensor assignments on this machine. It briefly runs a worker on pairs of distinct same-class cores and checks the change in each channel's load, reversing the pair once if background activity makes the result inconclusive. The report labels corroborated Core Temp mappings `confirmed` and other mappings `candidate`. These labels describe the provider's channels; several cores can report the same temperature. Exit code 2 means at least one mapping is still a candidate. A quick snapshot skips this experiment and labels all mappings as candidates for that run. See the [recorded i7-13620H topology snapshot](../examples/traces/windows-i7-13620h-topology.txt).
+Use `python -B -m examples.windows_cpu_topology --verify` to corroborate sensor assignments on this machine. It briefly runs a worker on pairs of distinct same-class cores and checks the change in each channel's load, reversing the pair once if background activity makes the result inconclusive. The report labels corroborated channel mappings `confirmed` and other mappings `candidate`. These labels describe the provider's channels; several cores can report the same temperature. Exit code 2 means at least one mapping is still a candidate. A quick snapshot skips this experiment and labels all mappings as candidates for that run. See the [recorded i7-13620H topology snapshot](../examples/traces/windows-i7-13620h-topology.txt).
 
-1. Open the [64-bit standalone Core Temp](https://www.alcpu.com/CoreTemp/) sensor monitor and leave it running in the same Windows session. This run used version 1.21 with a 1,000 ms polling interval and absolute temperatures. Windows may ask for permission to start its sensor driver.
+1. Install the current Windows pack, click the ThermalCore tray logo and approve monitoring in the same Windows session.
 2. From the ThermalCore repository, run the following in PowerShell with 64-bit Python. The demo uses the Python standard library and reads the monitor's existing shared memory.
 
    ```powershell
@@ -23,7 +25,7 @@ Use `python -B -m examples.windows_cpu_topology --verify` to corroborate sensor 
    Import-Csv $trace | Format-Table elapsed_s,event,thread_id,target_cpu,observed_cpu,channel_1_C,channel_2_C,blocks_done
    ```
 
-On a different single-socket, single-processor-group Windows machine, omit `--cpus 2 4` to let the demo pick two available physical cores of the same efficiency class. Support has been verified on the i7-13620H. Close Core Temp when finished.
+On a different single-socket, single-processor-group Windows machine, omit `--cpus 2 4` to let the demo pick two available physical cores of the same efficiency class. Support has been verified on the i7-13620H. Stop monitoring when finished.
 
 ## What the checks establish
 
@@ -68,7 +70,7 @@ The panel chooses a warm source that has an eligible peer in the same Windows
 efficiency class. On systems with three or more reported classes, the highest
 class is excluded from demo calibration and scheduling.
 
-Leave Core Temp running. From the repository root, run these commands in PowerShell. The small always-on-top window opens in the upper-left corner. It shows each sensor channel's temperature, load and clock speed, highlights the hottest reading, and displays package power when available.
+Leave ThermalCore monitoring active. From the repository root, run these commands in PowerShell. The small always-on-top window opens in the upper-left corner. It shows each sensor channel's temperature, load and clock speed, highlights the hottest reading, and displays package power when available.
 
 ```powershell
 $trace = Join-Path $env:TEMP ("thermoshift-panel-" + (Get-Date -Format yyyyMMdd-HHmmss) + ".csv")
@@ -78,7 +80,7 @@ python -B -m examples.live_scheduler_demo --cpus 4 10 --hot-c 70 --csv $trace
 
 The CPU pair above is for the i7-13620H. Select a pair on distinct eligible same-class physical cores for another machine. Use the printed calibration mapping to match Windows CPU numbers to the panel's Core Temp channel numbers. The panel refreshes once per second and keeps the last confirmed scheduler handoff visible until you close it.
 
-Leave Core Temp running with absolute temperatures and a polling interval of at most 1,000 ms. From the repository root on the i7-13620H, run:
+Leave ThermalCore monitoring active. From the repository root on the i7-13620H, run:
 
 ```powershell
 $trace = Join-Path $env:TEMP ("thermoshift-live-" + (Get-Date -Format yyyyMMdd-HHmmss) + ".csv")

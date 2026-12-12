@@ -178,7 +178,8 @@ static DWORD serve(void) {
             if (proc && OpenProcessToken(proc,TOKEN_QUERY,&token)) {
                 ULONGLONG now=GetTickCount64();
                 if (now>=next_window) { captures=0; next_window=now+15000; }
-                if (captures>=2) reply.error=ERROR_RETRY;
+                if (request.sensors) reply.error=read_temperatures(&reply.temperatures);
+                else if (captures>=2) reply.error=ERROR_RETRY;
                 else if (request.watch && (request.destination<0 || request.destination>=LANES ||
                           !belongs_to_client(request.watch,token,session))) reply.error=ERROR_ACCESS_DENIED;
                 else {

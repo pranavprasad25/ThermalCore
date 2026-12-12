@@ -1,4 +1,4 @@
-"""Single-processor-group Windows topology, thread affinity and Core Temp readings."""
+"""Single-processor-group Windows topology, thread affinity and ThermalCore readings."""
 
 import ctypes as ct
 import math
@@ -23,7 +23,7 @@ class Processor:
 
 
 def core_temp_channels(processors):
-    """Propose Core Temp ordinals in Windows logical CPU order, grouping SMT siblings."""
+    """Propose ThermalCore ordinals in Windows logical CPU order, grouping SMT siblings."""
     physical = dict.fromkeys(p.physical for p in sorted(processors, key=lambda p: p.logical))
     return {core: channel for channel, core in enumerate(physical)}
 
@@ -127,58 +127,33 @@ def select_pair(processors, requested=None, *, same_class=True):
     raise ValueError("Two available physical cores" + (" of the same class" if same_class else "") + " are required.")
 
 
-class CoreTempData(ct.LittleEndianStructure):
-    """Published CoreTempMappingObjectEx layout through uiStructVersion."""
-
-    _pack_ = 4
-    _fields_ = [
-        ("loads", ct.c_uint32 * 256), ("tj_max", ct.c_uint32 * 128),
-        ("cores", ct.c_uint32), ("sockets", ct.c_uint32), ("temps", ct.c_float * 256),
-        ("vid", ct.c_float), ("speed", ct.c_float), ("fsb", ct.c_float),
-        ("multiplier", ct.c_float), ("cpu_name", ct.c_char * 100),
-        ("fahrenheit", ct.c_uint8), ("delta", ct.c_uint8), ("tdp", ct.c_uint8),
-        ("power", ct.c_uint8), ("version", ct.c_uint32),
-    ]
-
-    def readings(self, core_count):
-        if self.version < 2 or self.sockets != 1 or not 2 <= self.cores <= 256 or self.cores != core_count:
-            raise ValueError("Core Temp must report one socket and match the Windows physical-core count.")
-        if self.delta:
-            raise ValueError("Turn off 'Show delta to Tj. Max' in Core Temp to read absolute temperatures.")
-        temps = tuple(self.temps[:core_count])
-        if self.fahrenheit:
-            temps = tuple((value - 32) / 1.8 for value in temps)
-        loads = tuple(self.loads[:core_count])
-        if any(not math.isfinite(t) or not 0 < t <= 125 for t in temps) or any(load > 100 for load in loads):
-            raise ValueError("Core Temp returned an unavailable or invalid core reading.")
-        return temps, loads
-
-
 @dataclass(frozen=True)
-class CoreTempTelemetry:
+class SensorTelemetry:
     temperatures: tuple
     loads: tuple
     clock_mhz: tuple
     package_watts: float | None
 
 
-class CoreTempExtendedData(CoreTempData):
+class SensorFrame(ct.LittleEndianStructure):
+    """ThermalCore.Telemetry.1, published during a consented monitoring session."""
+
     _fields_ = [
-        ("socket_tdp", ct.c_uint32 * 128),
-        ("socket_power", ct.c_float * 128),
-        ("core_multipliers", ct.c_float * 256),
+        ("sequence", ct.c_uint32), ("cores", ct.c_uint32), ("time_ms", ct.c_uint64),
+        ("temps", ct.c_float * 64), ("loads", ct.c_uint32 * 64),
+        ("mhz", ct.c_float * 64), ("watts", ct.c_float),
     ]
 
     def telemetry(self, core_count):
-        temperatures, loads = self.readings(core_count)
-        clocks = tuple(
-            value if math.isfinite(value) and 0 < value <= 10000 else None
-            for value in (self.fsb * ratio for ratio in self.core_multipliers[:core_count])
-        )
-        watts = self.socket_power[0] if self.power else None
-        if watts is not None and (not math.isfinite(watts) or watts < 0):
-            watts = None
-        return CoreTempTelemetry(temperatures, loads, clocks, watts)
+        if not 2 <= self.cores == core_count <= 64 or self.sequence == 0 or self.sequence & 1:
+            raise ValueError("Waiting for a complete ThermalCore sensor frame.")
+        temps = tuple(self.temps[:core_count])
+        loads = tuple(self.loads[:core_count])
+        if any(not 0 < t <= 125 for t in temps) or any(load > 100 for load in loads):
+            raise ValueError("Invalid ThermalCore sensor readings.")
+        clocks = tuple(mhz if 0 < mhz < 10000 else None for mhz in self.mhz[:core_count])
+        watts = self.watts if math.isfinite(self.watts) and self.watts > 0 else None
+        return SensorTelemetry(temps, loads, clocks, watts)
 
 
 def _decode_cpu_sets(data, mask):
@@ -224,6 +199,7 @@ class WindowsHardware:
         dword_ptr = ct.POINTER(wt.DWORD)
         size_ptr = ct.POINTER(size)
         signatures = {
+            "GetTickCount64": (ct.c_uint64, []),
             "GetActiveProcessorGroupCount": (wt.WORD, []),
             "GetCurrentProcess": (wt.HANDLE, []),
             "GetCurrentThread": (wt.HANDLE, []),
@@ -302,27 +278,34 @@ class WindowsHardware:
             self._set_mask(original)
 
     def sample(self, core_count):
-        return self._core_temp_snapshot(CoreTempData).readings(core_count)
+        frame = self.sample_telemetry(core_count)
+        return frame.temperatures, frame.loads
 
     def sample_telemetry(self, core_count):
-        return self._core_temp_snapshot(CoreTempExtendedData).telemetry(core_count)
+        return self._sensor_snapshot().telemetry(core_count)
 
-    def _core_temp_snapshot(self, layout):
+    def _sensor_snapshot(self):
         # Open an existing mapping read-only on each sample so a closed publisher is detected.
         read_only = 4
-        handle = self.kernel.OpenFileMappingW(read_only, False, "CoreTempMappingObjectEx")
+        handle = self.kernel.OpenFileMappingW(read_only, False, r"Local\ThermalCore.Telemetry.1")
         if not handle:
             error = ct.get_last_error()
             if error == 2:
-                raise ValueError("Start Core Temp 1.21 or later in this Windows session and leave it open.")
+                raise ValueError("Click the ThermalCore tray logo and approve Start monitoring.")
             raise ct.WinError(error)
         try:
-            size = ct.sizeof(layout)
+            size = ct.sizeof(SensorFrame)
             view = self.kernel.MapViewOfFile(handle, read_only, 0, 0, size)
             if not view:
                 raise ct.WinError(ct.get_last_error())
             try:
-                return layout.from_buffer_copy(ct.string_at(view, size))
+                for _ in range(3):
+                    sequence = ct.c_uint32.from_address(view).value
+                    frame = SensorFrame.from_buffer_copy(ct.string_at(view, size))
+                    if sequence == frame.sequence == ct.c_uint32.from_address(view).value and not sequence & 1:
+                        if 0 <= self.kernel.GetTickCount64() - frame.time_ms <= 10000:
+                            return frame
+                raise ValueError("ThermalCore has no recent complete sample.")
             finally:
                 self.kernel.UnmapViewOfFile(view)
         finally:

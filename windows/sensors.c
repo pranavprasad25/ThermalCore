@@ -2,19 +2,12 @@
 #include <math.h>
 #include <stddef.h>
 
-#pragma pack(push,4)
-typedef struct {
-    DWORD load[256], tj_max[128], cores, sockets;
-    float temp[256], vid, speed, fsb, multiplier;
-    char name[100];
-    BYTE fahrenheit, delta, tdp, power;
-    DWORD version;
-} CoreTemp;
-typedef struct { CoreTemp base; DWORD tdp[128]; float watts[128], ratio[256]; } Extended;
-#pragma pack(pop)
-
-static BOOL topology(Sample *s) {
+BOOL read_topology(Sample *s) {
     if (GetActiveProcessorGroupCount() != 1) return FALSE;
+    SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX package;
+    DWORD package_bytes=sizeof(package);
+    if (!GetLogicalProcessorInformationEx(RelationProcessorPackage,&package,&package_bytes) ||
+        package.Size!=package_bytes) return FALSE;
     SYSTEM_CPU_SET_INFORMATION local[LANES];
     DWORD bytes=sizeof(local);
     BYTE *data=(BYTE *)local;
@@ -40,8 +33,7 @@ static BOOL topology(Sample *s) {
         i += r->Size;
     }
     if (data!=(BYTE *)local) free(data);
-    /* CoreIndex identifies siblings but may be sparse, especially in VMs.
-       Core Temp channels use physical cores in logical-processor order. */
+    /* Windows core indices can be sparse. Number physical cores in lane order. */
     int channel[256];
     for (size_t i=0;i<256;i++) channel[i]=-1;
     for (int i=0;i<LANES;i++) if (s->lane[i].present) {
@@ -50,65 +42,6 @@ static BOOL topology(Sample *s) {
         s->lane[i].core=(BYTE)channel[core];
     }
     return valid && s->cores >= 2;
-}
-
-BOOL read_sample(Sample *s, wchar_t *status, size_t capacity) {
-    ZeroMemory(s, sizeof(*s));
-    if (!topology(s)) {
-        swprintf(status, capacity, L"Monitoring requires one processor group and at least two physical cores.");
-        return FALSE;
-    }
-    HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, L"CoreTempMappingObjectEx");
-    if (!mapping) {
-        const wchar_t *message = GetLastError()==ERROR_FILE_NOT_FOUND
-            ? L"Start 64-bit Core Temp 1.21 or later to enable temperature monitoring."
-            : L"Cannot open Core Temp readings. Check that Core Temp is running in this Windows session.";
-        swprintf(status, capacity, L"%ls", message);
-        return FALSE;
-    }
-    CoreTemp data;
-    const Extended *extended=MapViewOfFile(mapping,FILE_MAP_READ,0,0,sizeof(Extended));
-    if (extended) {
-        data=extended->base;
-        if (data.power && isfinite(extended->watts[0]) && extended->watts[0]>=0)
-            s->watts=extended->watts[0];
-        for (int i=0;i<s->cores;i++) {
-            float mhz=data.fsb*extended->ratio[i];
-            if (isfinite(mhz) && mhz>0 && mhz<10000) s->mhz[i]=mhz;
-        }
-        UnmapViewOfFile(extended);
-    } else {
-        const CoreTemp *view=MapViewOfFile(mapping,FILE_MAP_READ,0,0,sizeof(data));
-        if (!view) {
-            CloseHandle(mapping);
-            swprintf(status, capacity, L"Cannot read Core Temp data. Restart Core Temp and check its version.");
-            return FALSE;
-        }
-        data=*view;
-        UnmapViewOfFile(view);
-    }
-    CloseHandle(mapping);
-    if (data.version < 2) {
-        swprintf(status, capacity, L"Update to 64-bit Core Temp 1.21 or later.");
-        return FALSE;
-    }
-    if (data.delta) {
-        swprintf(status, capacity, L"In Core Temp settings, turn off 'Show Delta to Tj.Max.' for absolute temperatures.");
-        return FALSE;
-    }
-    if (data.sockets != 1 || data.cores != (DWORD)s->cores) {
-        swprintf(status, capacity, L"Core Temp must report one socket and match the Windows physical-core count.");
-        return FALSE;
-    }
-    for (int i=0; i<s->cores; ++i) {
-        float t=data.fahrenheit ? (data.temp[i]-32.0f)/1.8f : data.temp[i];
-        if (!isfinite(t) || t<=0 || t>125 || data.load[i]>100) {
-            swprintf(status, capacity, L"Waiting for valid temperature and load readings.");
-            return FALSE;
-        }
-        s->temp[i]=t; s->load[i]=data.load[i];
-    }
-    return TRUE;
 }
 
 static int excluded_tier(const Sample *s) {

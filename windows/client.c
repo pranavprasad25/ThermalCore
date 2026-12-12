@@ -9,10 +9,7 @@ BOOL trace_installed(void) {
     return svc!=NULL;
 }
 
-DWORD sample_switches(uint64_t hot,HANDLE quit,Candidate *winner,DWORD watch,int destination,BOOL *observed) {
-    Request req={0}; Reply reply={0};
-    req.watch=watch; req.destination=destination;
-    req.hot=hot;
+static DWORD query(Request *req,Reply *reply,HANDLE quit) {
     SC_HANDLE scm=OpenSCManagerW(NULL,NULL,SC_MANAGER_CONNECT);
     SC_HANDLE svc=scm ? OpenServiceW(scm,BROKER_NAME,SERVICE_START|SERVICE_QUERY_STATUS) : NULL;
     DWORD error=svc ? 0 : GetLastError();
@@ -40,12 +37,26 @@ DWORD sample_switches(uint64_t hot,HANDLE quit,Candidate *winner,DWORD watch,int
     BOOL ok=QueryServiceStatusEx(svc,SC_STATUS_PROCESS_INFO,(BYTE *)&state,sizeof(state),&bytes) &&
             GetNamedPipeServerProcessId(pipe,&server) && state.dwProcessId==server;
     CloseServiceHandle(svc);
-    if (ok) ok=exchange(pipe,&req,sizeof(req),TRUE,quit) && exchange(pipe,&reply,sizeof(reply),FALSE,quit);
+    if (ok) ok=exchange(pipe,req,sizeof(*req),TRUE,quit) && exchange(pipe,reply,sizeof(*reply),FALSE,quit);
     if (ok) { BYTE ack=1; exchange(pipe,&ack,sizeof(ack),TRUE,quit); }
     CloseHandle(pipe);
     if (!ok) return ERROR_SERVICE_NOT_ACTIVE;
-    if (reply.error) return reply.error;
-    if (winner) *winner=reply.best;
-    *observed=reply.observed;
-    return 0;
+    return reply->error;
+}
+
+DWORD request_temperatures(Temperatures *t,HANDLE quit) {
+    Request req={.sensors=TRUE}; Reply reply={0};
+    DWORD error=query(&req,&reply,quit);
+    *t=reply.temperatures;
+    return error;
+}
+
+DWORD sample_switches(uint64_t hot,HANDLE quit,Candidate *winner,DWORD watch,int destination,BOOL *observed) {
+    Request req={.hot=hot,.watch=watch,.destination=destination}; Reply reply={0};
+    DWORD error=query(&req,&reply,quit);
+    if (!error) {
+        if (winner) *winner=reply.best;
+        *observed=reply.observed;
+    }
+    return error;
 }

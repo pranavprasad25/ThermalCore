@@ -63,6 +63,8 @@ typedef struct {
     int source, destination;
     ULONGLONG duration;
 } Candidate;
+void close_counters(void);
+BOOL read_topology(Sample *s);
 BOOL read_sample(Sample *s, wchar_t *status, size_t capacity);
 int cooler_allowed(const Sample *s, int from, DWORD_PTR mask);
 int cooler_lane(const Sample *s, int from);

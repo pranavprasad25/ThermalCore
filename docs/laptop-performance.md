@@ -49,7 +49,7 @@ The report accepts the first reading at or up to 1.5 seconds after the forecast 
 |---|---|
 | Terminal simulator | Windows, Linux and macOS, Python 3.10+, no third-party packages. Automatic available logical CPU count or a positive `--cores` override. A single modeled core has no migration destination. |
 | Dashboard | From source with Python 3.11+ and graphics dependencies, or portable Windows x64, Linux x64, Apple silicon Mac and Intel Mac builds. Headless PNG export is available. |
-| Live hardware | On Windows, 64-bit Python or the x64 build, a single processor group and socket, a compatible Core Temp session, valid counters and two eligible same-class physical cores. On Linux, readable Intel coretemp per-core labels and package/core topology, CPU counters and thread affinity. macOS supports simulation. |
+| Live hardware | On Windows, 64-bit Python or the x64 build, a single processor group and socket, an active ThermalCore monitoring session, valid counters and two eligible same-class physical cores. On Linux, readable Intel coretemp per-core labels and package/core topology, CPU counters and thread affinity. macOS supports simulation. |
 | Live settings | `--cycles` 1–60 (default 12), `--hot-c` above 0 and at most 70 °C (default 70), optional `--csv` and `--full-window`. Only the owned test worker moves. |
 | Guarded policy defaults | 10 s projection, 90% maximum projected destination utilization, projected destination below HOT minus 3 °C, at least 8 °C source-to-projected-destination gap, 5 s cooldown per workload. These gates can legitimately produce zero moves. |
 

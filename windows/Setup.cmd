@@ -1,5 +1,16 @@
 @echo off
 setlocal
+if exist "%ProgramW6432%\PawnIO\PawnIOLib.dll" goto install
+if exist "%ProgramFiles%\PawnIO\PawnIOLib.dll" goto install
+choice /M "Download and install the signed PawnIO sensor driver for CPU temperatures"
+if errorlevel 2 exit /b 1
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command ^
+  "$ErrorActionPreference='Stop'; $file=Join-Path $env:TEMP ('PawnIO-'+[guid]::NewGuid()+'.exe');" ^
+  "Invoke-WebRequest -UseBasicParsing 'https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe' -OutFile $file;" ^
+  "if ((Get-FileHash -LiteralPath $file).Hash -ne '1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032' -or (Get-AuthenticodeSignature -LiteralPath $file).Status -ne 'Valid') { throw 'Driver verification failed.' };" ^
+  "$p=Start-Process -FilePath $file -ArgumentList '-install','-silent' -Verb RunAs -PassThru -Wait; if ($p.ExitCode -eq 3010) { Write-Output 'Restart Windows to enable CPU sensors.' } else { exit $p.ExitCode }"
+if errorlevel 1 exit /b %errorlevel%
+:install
 "%SystemRoot%\System32\msiexec.exe" /i "%~dp0ThermalCore.msi" /qb
 if errorlevel 1 exit /b %errorlevel%
 if defined ProgramW6432 (

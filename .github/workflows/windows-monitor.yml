@@ -29,7 +29,7 @@ jobs:
             if ($service.StartType -ne 'Manual' -or $service.Status -ne 'Stopped') { throw 'Broker must be dormant at install.' }
             $startup = (Get-ItemProperty 'HKLM:/Software/Microsoft/Windows/CurrentVersion/Run').ThermalCore
             if (!(Test-Path -LiteralPath $startup.Trim('"'))) { throw 'Missing sign-in launcher.' }
-            gcc -std=c11 -Os -Wall -Wextra -Werror windows/test-monitor.c windows/sensors.c windows/scheduler.c windows/client.c -ladvapi32 -o "$root/check.exe"
+            gcc -DTHERMALCORE_TEST -std=c11 -Os -Wall -Wextra -Werror windows/test-monitor.c windows/windows-sample.c windows/sensors.c windows/scheduler.c windows/client.c -ladvapi32 -lpdh -o "$root/check.exe"
             if ($LASTEXITCODE) { throw 'Check compilation failed.' }
             & "$root/check.exe"
             if ($LASTEXITCODE) { throw "Handoff verification returned $LASTEXITCODE" }

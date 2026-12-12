@@ -4,7 +4,7 @@ from contextlib import nullcontext
 from unittest.mock import Mock, patch
 
 from examples import windows_scheduler_benchmark as bench
-from src.hardware.windows import CoreTempTelemetry, Processor
+from src.hardware.windows import SensorTelemetry, Processor
 
 
 class TestWindowsSchedulerBenchmark(unittest.TestCase):
@@ -26,7 +26,7 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
 
     def test_custom_bursts_and_rest_use_exact_work(self):
         hardware = Mock()
-        hardware.sample_telemetry.return_value = CoreTempTelemetry((60., 65.), (10, 20), (2000., 1600.), 10.)
+        hardware.sample_telemetry.return_value = SensorTelemetry((60., 65.), (10, 20), (2000., 1600.), 10.)
         with patch.object(bench, "BLOCKS_PER_BURST", 4), patch.object(bench, "CHUNK", b"test"), \
                 patch.object(bench, "logical_cpu_loads", return_value=nullcontext(Mock())), \
                 patch.object(bench, "settle", return_value=((45., 46.), (0, 0))), \
@@ -42,7 +42,7 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
         hardware = Mock()
         hardware.pinned.return_value = nullcontext()
         hardware.running_cpu.return_value = 4
-        hardware.sample_telemetry.return_value = CoreTempTelemetry(
+        hardware.sample_telemetry.return_value = SensorTelemetry(
             (48., 52., 50.), (0, 0, 50), (2000., 1600., 1900.), 9.)
         topology = tuple(Processor(cpu, cpu, 1, True, False) for cpu in (0, 2, 4))
         with patch.object(bench, "BLOCKS_PER_BURST", 4), \
@@ -59,7 +59,7 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
         release = Mock()
         hardware.pinned.return_value = nullcontext(release)
         hardware.running_cpu.return_value = 0
-        hardware.sample_telemetry.return_value = CoreTempTelemetry(
+        hardware.sample_telemetry.return_value = SensorTelemetry(
             (49., 51., 50.), (50, 0, 0), (2000., 1600., 1900.), 9.)
         topology = tuple(Processor(cpu, cpu, 1, True, False) for cpu in (0, 2, 4))
         with patch.object(bench, "CHUNK", b"test"), patch.object(bench, "BLOCKS_PER_BURST", 4), \
@@ -76,7 +76,7 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
 
     def test_profiled_trial_with_hot_start_uses_original_affinity(self):
         hardware = Mock()
-        hardware.sample_telemetry.return_value = CoreTempTelemetry(
+        hardware.sample_telemetry.return_value = SensorTelemetry(
             (85., 75., 74.), (50, 0, 0), (2000., 1600., 1900.), 9.)
         topology = tuple(Processor(cpu, cpu, 1, True, False) for cpu in (0, 2, 4))
         with patch.object(bench, "BLOCKS_PER_BURST", 4), \
@@ -95,8 +95,8 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
         hardware.running_cpu.return_value = 0
         hardware.move_to.side_effect = lambda cpu: setattr(hardware.running_cpu, "return_value", cpu)
         topology = tuple(Processor(cpu, cpu, 1, True, False) for cpu in (0, 2, 4))
-        hot = CoreTempTelemetry((64., 53., 51.), (60, 5, 5), (2000., 1600., 1500.), 10.)
-        cool = CoreTempTelemetry((55., 53., 56.), (5, 5, 70), (1500., 1600., 2000.), 8.)
+        hot = SensorTelemetry((64., 53., 51.), (60, 5, 5), (2000., 1600., 1500.), 10.)
+        cool = SensorTelemetry((55., 53., 56.), (5, 5, 70), (1500., 1600., 2000.), 8.)
         hardware.sample_telemetry.side_effect = [hot] * 4 + [cool] * 4
         with patch.object(bench, "BURSTS", 2), patch.object(bench, "BLOCKS_PER_BURST", 4), \
                 patch.object(bench.time, "perf_counter", side_effect=[0, .3, .49, .65, .85, 1.2, 1.4, 1.65, 1.8, 1.92]), \
@@ -133,7 +133,7 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
 
     def test_windows_arm_runs_unpinned_and_counts_hottest_unselected_core(self):
         hardware = Mock()
-        hardware.sample_telemetry.return_value = CoreTempTelemetry((50., 52., 68.), (10, 20, 30),
+        hardware.sample_telemetry.return_value = SensorTelemetry((50., 52., 68.), (10, 20, 30),
                                                                   (1400., 2200., 3192.2), 12.5)
         with patch.object(bench, "BURSTS", 1), patch.object(bench, "BLOCKS_PER_BURST", 8), \
                 patch.object(bench, "CHUNK", b"test"), patch.object(bench, "logical_cpu_loads", return_value=nullcontext(Mock())), \
@@ -158,8 +158,8 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
             hardware.running_cpu.return_value = cpu
 
         hardware.move_to.side_effect = move_to
-        hot = CoreTempTelemetry((65., 46.), (80, 5), (2000., 1600.), 10.)
-        cool = CoreTempTelemetry((50., 48.), (5, 80), (1600., 2000.), 9.)
+        hot = SensorTelemetry((65., 46.), (80, 5), (2000., 1600.), 10.)
+        cool = SensorTelemetry((50., 48.), (5, 80), (1600., 2000.), 9.)
         hardware.sample_telemetry.side_effect = [hot, hot, cool, cool]
         with patch.object(bench, "BURSTS", 1), patch.object(bench, "BLOCKS_PER_BURST", 4), \
                 patch.object(bench.time, "perf_counter", side_effect=[0, .35, .45, .85, .95, 1]), \
@@ -182,7 +182,7 @@ class TestWindowsSchedulerBenchmark(unittest.TestCase):
                 hardware.running_cpu.return_value = cpu
 
             hardware.move_to.side_effect = move_to
-            hardware.sample_telemetry.return_value = CoreTempTelemetry(
+            hardware.sample_telemetry.return_value = SensorTelemetry(
                 (68., 47., 46., 39.), (80, 40, 5, 15), (2000., 1600., 1500., 1500.), 10.)
             mapping = {4: 0, 2: 1, 6: 2, 8: 3}
             with patch.object(bench, "BURSTS", 1), patch.object(bench, "BLOCKS_PER_BURST", 4), \

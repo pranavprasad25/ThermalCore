@@ -27,13 +27,13 @@ def check_sensor_mapping(source_loads, destination_loads, source_channel, destin
 def run(hardware, requested, output, *, same_class=True, on_probe=None, hash_rates=None):
     cpus = hardware.processors()
     source, destination = select_pair(cpus, requested, same_class=same_class)
-    # Windows CoreIndex can be sparse. Check these proposed Core Temp channel ordinals
+    # Windows CoreIndex can be sparse. Check these proposed ThermalCore channel ordinals
     # against the measured load transfer before concluding that the mapping is valid.
     physical = core_temp_channels(cpus)
     a, b = physical[source.physical], physical[destination.physical]
     print(f"Windows CPU {source.logical} (physical {source.physical}) -> "
           f"CPU {destination.logical} (physical {destination.physical})")
-    print(f"Checking Core Temp channels {a} and {b}. Times are elapsed seconds; temperatures are Celsius.")
+    print(f"Checking ThermalCore channels {a} and {b}. Times are elapsed seconds; temperatures are Celsius.")
 
     start = time.monotonic()
     blocks = 0
@@ -103,14 +103,14 @@ def run(hardware, requested, output, *, same_class=True, on_probe=None, hash_rat
           f"Original affinity restored. SHA-256 {digest.hexdigest()}")
     # Drop the first sample after each move to allow for the provider's polling interval.
     if not check_sensor_mapping(source_loads[1:], destination_loads[1:], a, b):
-        print("Sensor mapping inconclusive. Set Core Temp polling to 1000 ms or faster, "
+        print("Sensor mapping inconclusive. Keep ThermalCore monitoring active, "
               "close competing CPU workloads, and rerun.", file=sys.stderr)
         return 2
     if hash_rates is not None:
         for cpu, rates in measured_rates.items():
             hash_rates.setdefault(cpu, []).extend(rates[1:])
-    print(f"Temperature channels corroborated by load: Windows CPU {source.logical} = Core Temp #{a}, "
-          f"Windows CPU {destination.logical} = Core Temp #{b}.")
+    print(f"Temperature channels corroborated by load: Windows CPU {source.logical} = ThermalCore #{a}, "
+          f"Windows CPU {destination.logical} = ThermalCore #{b}.")
     return 0
 
 
