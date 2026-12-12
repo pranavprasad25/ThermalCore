@@ -129,11 +129,13 @@ static void layout(HWND w,BOOL show) {
     }
     RECT area;
     SystemParametersInfoW(SPI_GETWORKAREA,0,&area,0);
-    EnterCriticalSection(&lock); int cores=live.sample.cores; LeaveCriticalSection(&lock);
+    EnterCriticalSection(&lock); int cores=live.sample.cores;
+    int package_height=live.sample.package_c>0 ? 22 : 0;
+    LeaveCriticalSection(&lock);
     int cols=cores>16 ? 3 : cores>10 ? 2 : 1;
     int rows=(cores+cols-1)/cols;
     int width=min(area.right-area.left-16,max(390,cols*285));
-    int height=min(area.bottom-area.top-16,241+rows*23);
+    int height=min(area.bottom-area.top-16,241+rows*23+package_height);
     SetWindowPos(w,HWND_TOPMOST,area.right-width-8,area.top+8,width,height,SWP_NOACTIVATE|(show?SWP_SHOWWINDOW:0));
     if (show) SetForegroundWindow(w);
 }
@@ -154,10 +156,11 @@ static void paint(HWND w) {
     SelectObject(dc,font);
     line(dc,12,34,r.right-10,40,v.status,RGB(50,65,58),DT_WORDBREAK);
     int cols=v.sample.cores>16 ? 3 : v.sample.cores>10 ? 2 : 1, rows=(v.sample.cores+cols-1)/cols;
-    if (v.sample.package_c>0) {
+    int package_height=v.sample.package_c>0 ? 22 : 0;
+    if (package_height) {
         wchar_t reading[64];
         swprintf(reading,64,L"%ls %.1f °C",v.sample.amd_package ? L"CPU Tctl" : L"CPU package",v.sample.package_c);
-        line(dc,12,59,r.right-12,18,reading,RGB(29,57,45),DT_SINGLELINE);
+        line(dc,12,76,r.right-12,18,reading,RGB(29,57,45),DT_SINGLELINE);
     }
     if (v.valid && v.sample.watts>0) {
         wchar_t power[40]; swprintf(power,40,L"%.1f W",v.sample.watts);
@@ -186,14 +189,14 @@ static void paint(HWND w) {
         COLORREF color=v.valid && i==v.destination ? RGB(0,108,91) :
             v.valid && (i==v.source || v.sample.temp[i]>HOT_C) ? RGB(165,65,13) : RGB(45,58,52);
         int x=12+(i%cols)*(r.right-20)/cols;
-        line(dc,x,76+(i/cols)*23,r.right,23,value,color,DT_SINGLELINE);
+        line(dc,x,76+package_height+(i/cols)*23,r.right,23,value,color,DT_SINGLELINE);
     }
-    line(dc,12,81+rows*23,r.right-10,42,v.last[0]?v.last:(worker ? L"Waiting for the first confirmed handoff." : L""),RGB(35,75,59),DT_WORDBREAK);
+    line(dc,12,81+package_height+rows*23,r.right-10,42,v.last[0]?v.last:(worker ? L"Waiting for the first confirmed handoff." : L""),RGB(35,75,59),DT_WORDBREAK);
     const wchar_t *placement_status=L"Monitor only. Run Setup.cmd to enable automatic placement.";
     if (v.broker && v.valid && v.sample.package_c>0)
         placement_status=L"Package heat and same-cache load balancing enabled";
     else if (v.broker) placement_status=v.valid ? L"Automatic placement enabled" : L"Automatic placement paused while readings are unavailable.";
-    line(dc,12,125+rows*23,r.right-10,34,worker ? placement_status : L"Monitoring is off.",RGB(65,85,69),DT_WORDBREAK);
+    line(dc,12,125+package_height+rows*23,r.right-10,34,worker ? placement_status : L"Monitoring is off.",RGB(65,85,69),DT_WORDBREAK);
     SelectObject(dc,old); EndPaint(w,&ps);
 }
 

@@ -1,12 +1,16 @@
 @echo off
 setlocal
+set "quiet="
+if /i "%~1"=="/quiet" set "quiet=1"
 "%SystemRoot%\System32\sc.exe" query PawnIO >nul 2>&1
 if errorlevel 1 goto driver
 if exist "%ProgramW6432%\PawnIO\PawnIOLib.dll" goto install
 if exist "%ProgramFiles%\PawnIO\PawnIOLib.dll" goto install
 :driver
+if defined quiet goto fetch
 choice /M "Install the signed PawnIO sensor driver for AMD and Intel CPU temperatures through setup"
 if errorlevel 2 exit /b 1
+:fetch
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command ^
   "$ErrorActionPreference='Stop'; $file=Join-Path $env:TEMP ('PawnIO-'+[guid]::NewGuid()+'.exe');" ^
   "Invoke-WebRequest -UseBasicParsing 'https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe' -OutFile $file;" ^
@@ -14,8 +18,11 @@ if errorlevel 2 exit /b 1
   "$p=Start-Process -FilePath $file -ArgumentList '-install','-silent' -Verb RunAs -PassThru -Wait; if ($p.ExitCode -eq 3010) { Write-Output 'Restart Windows to enable CPU sensors.' } else { exit $p.ExitCode }"
 if errorlevel 1 exit /b %errorlevel%
 :install
-"%SystemRoot%\System32\msiexec.exe" /i "%~dp0ThermalCore.msi" /qb
+set "display=/qb"
+if defined quiet set "display=/qn"
+"%SystemRoot%\System32\msiexec.exe" /i "%~dp0ThermalCore.msi" %display% /norestart
 if errorlevel 1 exit /b %errorlevel%
+if defined quiet exit /b 0
 if defined ProgramW6432 (
     start "" "%ProgramW6432%\ThermalCore\ThermalCore.exe"
 ) else (

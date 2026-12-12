@@ -18,13 +18,13 @@ jobs:
         run: |
           $root = "$env:RUNNER_TEMP/thermalcore-monitor"
           $msi = (Get-Item -LiteralPath "$root/ThermalCore/ThermalCore.msi").FullName
-          $installLog = Join-Path $env:RUNNER_TEMP install-monitor.log
-          $install = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$installLog`"" -Wait -PassThru
-          if ($install.ExitCode) {
-            if (Test-Path $installLog) { Select-String -Path $installLog -Pattern "Return value 3" -Context 8,1 }
-            throw "Installer returned $($install.ExitCode)"
-          }
+          & "$root/ThermalCore/Setup.cmd" /quiet
+          if ($LASTEXITCODE) { throw "Pack setup returned $LASTEXITCODE" }
           try {
+            if (!(Get-Service PawnIO)) { throw 'Setup did not install the driver.' }
+            foreach ($module in 'IntelMSR.bin','AMDFamily17.bin') {
+              if (!(Test-Path -LiteralPath "$env:ProgramFiles/ThermalCore/$module")) { throw "Missing sensor module $module" }
+            }
             $service = Get-Service ThermalCoreTrace
             if ($service.StartType -ne 'Manual' -or $service.Status -ne 'Stopped') { throw 'Broker must be dormant at install.' }
             $startup = (Get-ItemProperty 'HKLM:/Software/Microsoft/Windows/CurrentVersion/Run').ThermalCore
