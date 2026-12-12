@@ -12,7 +12,7 @@ try {
     & windres thermalcore.rc -o $resource
     if ($LASTEXITCODE) { throw 'Icon compilation failed.' }
     $flags = @('-std=c11','-Os','-Wall','-Wextra','-Werror','-static','-s')
-    & gcc @flags -mwindows tray.c updates.c windows-sample.c sensors.c scheduler.c client.c $resource -lshell32 -ladvapi32 -lgdi32 -lwinhttp -lpdh -o (Join-Path $build 'ThermalCore.exe')
+    & gcc @flags -mwindows tray.c updates.c windows-sample.c sensors.c scheduler.c client.c $resource -lshell32 -ladvapi32 -lgdi32 -lwinhttp -lntdll -lpowrprof -o (Join-Path $build 'ThermalCore.exe')
     if ($LASTEXITCODE) { throw 'Tray compilation failed.' }
     & gcc @flags broker.c intel-sensors.c sensors.c -lshell32 -lole32 -ladvapi32 -o (Join-Path $build 'ThermalCoreTrace.exe')
     if ($LASTEXITCODE) { throw 'Trace service compilation failed.' }

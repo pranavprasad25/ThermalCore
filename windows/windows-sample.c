@@ -1,47 +1,50 @@
 #include "broker.h"
-#include <pdh.h>
-#include <pdhmsg.h>
-#include <math.h>
+#include <winternl.h>
+#include <powrprof.h>
 
-/* One monitor thread owns this query, including the scheduler's rechecks. */
-static PDH_HQUERY query;
-static PDH_HCOUNTER loads[LANES],clocks[LANES];
+/* Kernel time includes idle time. All logical processors are sampled in one
+   call so a quiet SMT sibling can reliably report zero busy time. */
+typedef struct { ULONG number,max_mhz,current_mhz,limit,max_idle,current_idle; } ProcessorPower;
+static SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION previous[LANES];
+static double utilization[LANES];
+static ULONG frequency[LANES],previous_count;
 static ULONGLONG collected;
-static DWORD collect_counters(const Sample *s) {
-    if (!query) {
-        if (PdhOpenQueryW(NULL,0,&query)!=ERROR_SUCCESS) return ERROR_NOT_READY;
-        for (int i=0;i<LANES;i++) if (s->lane[i].present) {
-            wchar_t path[100];
-            swprintf(path,100,L"\\Processor Information(0,%d)\\%% Processor Time",i);
-            PdhAddEnglishCounterW(query,path,0,&loads[i]);
-            swprintf(path,100,L"\\Processor Information(0,%d)\\Processor Frequency",i);
-            PdhAddEnglishCounterW(query,path,0,&clocks[i]);
-        }
-    }
-    ULONGLONG now=GetTickCount64();
-    if (!collected || now-collected>=500) {
-        if (PdhCollectQueryData(query)!=ERROR_SUCCESS) {
-            PdhCloseQuery(query); query=NULL; collected=0;
-            ZeroMemory(loads,sizeof(loads)); ZeroMemory(clocks,sizeof(clocks));
-            return ERROR_NOT_READY;
-        }
-        collected=now;
-    }
-    return ERROR_SUCCESS;
-}
 
-static double counter_value(PDH_HCOUNTER counter) {
-    PDH_FMT_COUNTERVALUE value;
-    if (!counter || PdhGetFormattedCounterValue(counter,PDH_FMT_DOUBLE,NULL,&value)!=ERROR_SUCCESS ||
-        (value.CStatus!=PDH_CSTATUS_VALID_DATA && value.CStatus!=PDH_CSTATUS_NEW_DATA) ||
-        !isfinite(value.doubleValue)) return -1;
-    return value.doubleValue;
+static BOOL collect_counters(void) {
+    ULONGLONG now=GetTickCount64();
+    if (collected && now-collected<500) return TRUE;
+    SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION current[LANES];
+    ULONG bytes=0;
+    if (NtQuerySystemInformation(SystemProcessorPerformanceInformation,current,sizeof(current),&bytes)<0 ||
+        !bytes || bytes>sizeof(current) || bytes%sizeof(*current)) {
+        previous_count=0; collected=0;
+        return FALSE;
+    }
+    ULONG count=bytes/sizeof(*current);
+    ProcessorPower power[LANES];
+    ZeroMemory(frequency,sizeof(frequency));
+    if (CallNtPowerInformation(ProcessorInformation,NULL,0,power,count*sizeof(*power))==0) {
+        for (ULONG i=0;i<count;i++) if (power[i].number<LANES) frequency[power[i].number]=power[i].current_mhz;
+    }
+    for (ULONG i=0;i<LANES;i++) {
+        utilization[i]=-1;
+        if (i>=count || count!=previous_count || now-collected>10000) continue;
+        LONGLONG kernel=current[i].KernelTime.QuadPart-previous[i].KernelTime.QuadPart;
+        LONGLONG user=current[i].UserTime.QuadPart-previous[i].UserTime.QuadPart;
+        LONGLONG idle=current[i].IdleTime.QuadPart-previous[i].IdleTime.QuadPart;
+        LONGLONG total=kernel+user;
+        if (kernel>=0 && user>=0 && idle>=0 && total>0 && idle<=total)
+            utilization[i]=100.0*(total-idle)/total;
+    }
+    memcpy(previous,current,bytes);
+    previous_count=count;
+    collected=now;
+    return TRUE;
 }
 
 void close_counters(void) {
-    if (query) PdhCloseQuery(query);
-    query=NULL; collected=0;
-    ZeroMemory(loads,sizeof(loads)); ZeroMemory(clocks,sizeof(clocks));
+    previous_count=0;
+    collected=0;
 }
 
 #ifdef THERMALCORE_TEST
@@ -58,15 +61,15 @@ BOOL read_sample(Sample *s,wchar_t *status,size_t capacity) {
     DWORD error=cancel ? request_temperatures(&temperatures,cancel) : GetLastError();
     if (cancel) CloseHandle(cancel);
     s->watts=temperatures.watts;
-    BOOL counters=collect_counters(s)==ERROR_SUCCESS,valid=!error && counters;
+    BOOL counters=collect_counters(),valid=!error && counters;
     double sum[LANES]={0}; int seen[LANES]={0},expected[LANES]={0};
     for (int i=0;i<LANES;i++) if (s->lane[i].present) {
         int c=s->lane[i].core; expected[c]++;
-        double load=counters ? counter_value(loads[i]) : -1;
+        double load=counters ? utilization[i] : -1;
         if (load>=0 && load<=100) { sum[c]+=load; seen[c]++; }
         if (temperatures.celsius[i]>0) s->temp[c]=temperatures.celsius[i];
         double clock=temperatures.mhz[i];
-        if (clock<=0 && counters) clock=counter_value(clocks[i]);
+        if (clock<=0 && counters) clock=frequency[i];
         if (clock>0 && clock<10000 && clock>s->mhz[c]) s->mhz[c]=(float)clock;
     }
     for (int c=0;c<s->cores;c++) {
