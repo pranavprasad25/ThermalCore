@@ -19,21 +19,21 @@
     <div class="intro">
       <p class="eyebrow"><span class="indicator"></span>Windows x64 · Background scheduler</p>
       <h1 id="title">See the heat.<br><em>Follow the<br> thread.</em></h1>
-      <p class="lede">ThermalCore watches your CPU while you work. When a core stays above 85 °C for 7 seconds, it asks Windows to move a busy app thread to a cooler core of the same class. Click the tray icon to see live temperatures and the last confirmed handoff.</p>
-      <a class="primary" href="https://github.com/pranavprasad25/ThermalCore/releases/download/monitor-v2.1.1/ThermalCore-Windows.zip"><span aria-hidden="true">↓</span> Download for Windows</a>
-      <p class="filemeta">Windows setup ZIP <i> / </i> <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/monitor-v2.1.1">Release &amp; checksum ↗</a></p>
+      <p class="lede">ThermalCore watches your CPU while you work. When heat and load stay high for 7 seconds, it asks Windows to move a busy app thread to a cooler core of the same class. Click the tray icon to see live temperatures and the last confirmed handoff.</p>
+      <a class="primary" href="https://github.com/pranavprasad25/ThermalCore/releases/download/monitor-v2.2.0/ThermalCore-Windows.zip"><span aria-hidden="true">↓</span> Download for Windows</a>
+      <p class="filemeta">Windows setup ZIP <i> / </i> <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/monitor-v2.2.0">Release &amp; checksum ↗</a></p>
     </div>
     <article class="scope" id="model" aria-labelledby="scope-title">
       <div class="scope-top"><span class="scope-brand">THERMALCORE</span><span>SCHEDULING POLICY</span></div>
       <div class="scope-inner">
         <p class="eyebrow">How it works</p><h2 id="scope-title">What is ThermalCore?</h2>
-        <p class="model-copy">A rule-based thermal scheduler for Windows. It samples per-core temperatures in the background and briefly checks which app thread is running after a core stays above the threshold for 7 seconds.</p>
+        <p class="model-copy">A rule-based thermal scheduler for Windows. It samples per-core temperatures in the background and briefly checks which app thread is running after sustained heat and load identify a busy source. A higher source clock can trigger an earlier check.</p>
         <div class="readouts">
-          <div class="source"><small>Hot-core trigger</small><strong>85<sup> °C</sup></strong></div>
+          <div class="source"><small>Standard trigger</small><strong>85<sup> °C</sup></strong></div>
           <span class="direction" aria-hidden="true">→</span>
-          <div class="dest"><small>Minimum difference</small><strong>8<sup> °C</sup></strong></div>
+          <div class="dest"><small>Minimum difference</small><strong>6<sup> °C</sup></strong></div>
         </div>
-        <p class="model-copy policy">A destination must be below 85 °C, at most 45% loaded and in the same core class. The panel reports a handoff once Windows observes the thread on that CPU.</p>
+        <p class="model-copy policy">Above 85 °C the source needs at least 45% load. Above 80 °C it needs 70% load (45% on SMT cores) and a clock 20% faster than the receiver. The same-class receiver must be below 80 °C, at most 40% loaded and at least 25 load points lighter. The panel reports a handoff once Windows observes the thread on that CPU.</p>
       </div>
     </article>
   </section>
