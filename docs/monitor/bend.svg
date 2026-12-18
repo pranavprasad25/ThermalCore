@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320" preserveAspectRatio="none">
+  <linearGradient id="curve">
+    <stop stop-color="#804080"/>
+    <stop offset=".2" stop-color="#80ad80"/>
+    <stop offset=".5" stop-color="#80ef80"/>
+    <stop offset=".8" stop-color="#80ad80"/>
+    <stop offset="1" stop-color="#804080"/>
+  </linearGradient>
+  <rect width="320" height="320" fill="url(#curve)"/>
+</svg>
