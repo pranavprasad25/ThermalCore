@@ -101,3 +101,26 @@ def test_pages_in_chrome(tmp_path):
         finally:
             server.shutdown()
             thread.join()
+
+# Post-deployment check for the Pages review branch. Only runs against the
+# published revision, keeping ordinary development and release builds offline.
+def test_published_pages():
+    import hashlib
+    import json
+    import os
+    import urllib.request
+
+    if os.getenv("GITHUB_REF") != "refs/heads/pages/thermal-interactions":
+        pytest.skip("post-deploy check")
+    base = "https://pranavprasad25.github.io/ThermalCore/"
+    revision = "f64294d10e886ba39912805672fbdb48a96ebb87"
+    for name in ("index.html", "security.html", "monitor/site.css", "monitor/chip.js",
+                 "monitor/gravity.js", "monitor/site.js", "monitor/bend.svg",
+                 "monitor/download.svg", "packs/catalog.json"):
+        url = base + ("" if name == "index.html" else name) + "?v=" + revision
+        with urllib.request.urlopen(url, timeout=20) as response:
+            assert response.status == 200
+            assert response.read().decode("utf8").splitlines() == (PAGES / name).read_text(encoding="utf8").splitlines(), name
+    latest = json.loads((PAGES / "packs/catalog.json").read_text(encoding="utf8"))["packs"][-1]
+    with urllib.request.urlopen(base + "packs/" + latest["file"], timeout=30) as response:
+        assert hashlib.sha256(response.read()).hexdigest() == latest["sha256"]
