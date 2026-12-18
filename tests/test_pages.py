@@ -119,32 +119,24 @@ def test_pages_in_chrome(tmp_path):
             thread.join()
 
 
-# Capture the static preview, with the example package held at full separation.
-@pytest.mark.skipif(not CHROME, reason="Requires Chrome or Edge")
-def test_visual_review(tmp_path, capsys):
-    import sys
-    import base64
-    from io import BytesIO
-    from PIL import Image
-    if sys.version_info.minor != 13:
-        return
-    site = tmp_path / "preview"
-    site.mkdir()
-    shutil.copytree(PAGES / "monitor", site / "monitor")
-    shutil.copy(PAGES / "index.html", site)
-    source = site / "monitor/package.js"
-    source.write_text(source.read_text(encoding="utf8").replace(
-        "  resize();\n})();", "  amount=target=1; resize(); button.textContent='Reassemble'; stage.style.setProperty('--position','100%');\n})();"
-    ), encoding="utf8")
-    path = tmp_path / "view.png"
-    subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                    "--hide-scrollbars", "--window-size=1360,1740", "--force-device-scale-factor=1",
-                    f"--user-data-dir={tmp_path / 'snapshot'}", f"--screenshot={path}", (site / "index.html").as_uri()],
-                   check=True, timeout=40, capture_output=True)
-    buf = BytesIO()
-    with Image.open(path) as pic:
-        pic.convert("RGB").save(buf, format="JPEG", quality=83)
-    data = base64.b64encode(buf.getvalue()).decode("ascii")
-    with capsys.disabled():
-        for i in range(0, len(data), 4096):
-            print("TC_FRAME " + data[i:i+4096])
+# An integration check for the public endpoint, only on the Pages preview branch.
+def test_public_build():
+    import hashlib
+    import json
+    import os
+    import urllib.request
+
+    if os.getenv("GITHUB_REF") != "refs/heads/pages/thermal-interactions":
+        pytest.skip("post-deployment verification")
+    base = "https://pranavprasad25.github.io/ThermalCore/"
+    revision = "29bd44000a24b29f5a48f0fdd7057d207745e58c"
+    for name in ("index.html", "security.html", "monitor/site.css", "monitor/chip.js",
+                 "monitor/package.js", "monitor/site.js", "monitor/bend.svg",
+                 "monitor/download.svg", "packs/catalog.json"):
+        url = base + ("" if name == "index.html" else name) + "?v=" + revision
+        with urllib.request.urlopen(url, timeout=20) as response:
+            assert response.status == 200
+            assert response.read().decode("utf8").splitlines() == (PAGES / name).read_text(encoding="utf8").splitlines(), name
+    latest = json.loads((PAGES / "packs/catalog.json").read_text(encoding="utf8"))["packs"][-1]
+    with urllib.request.urlopen(base + "packs/" + latest["file"], timeout=30) as response:
+        assert hashlib.sha256(response.read()).hexdigest() == latest["sha256"]
