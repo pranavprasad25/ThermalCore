@@ -59,6 +59,9 @@ frame.onload = async () => {
     stage.scrollIntoView({block:'center'});
     frame.contentWindow.dispatchEvent(new Event('scroll'));
     await wait(180);
+    const model = stage.querySelector('canvas');
+    const ink = () => model.getContext('2d').getImageData(Math.floor(model.width/2),Math.floor(model.height*.42),1,1).data;
+    assert(stage.classList.contains('ready') && ink()[3] === 255 && ink()[0] > 78,'Incomplete lid');
     assert(stage.getAttribute('role')==='slider' && range()===0, 'Wait for cursor');
     move(.5,.6);
     assert(range()>30 && range()<70,'Partial split');
@@ -145,6 +148,7 @@ def test_visual_review(tmp_path, capsys):
                    check=True, timeout=40, capture_output=True)
     buf = BytesIO()
     with Image.open(path) as pic:
+        assert pic.crop((680, 0, 1360, 668)).getextrema()[0][0] < 90
         pic.convert("RGB").save(buf, format="JPEG", quality=87)
     data = base64.b64encode(buf.getvalue()).decode("ascii")
     with capsys.disabled():

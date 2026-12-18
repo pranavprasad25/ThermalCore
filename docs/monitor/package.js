@@ -265,7 +265,7 @@
       plane(z+h);
       path(ctx,shape);
       ctx.clip();
-      if (typeof face==='string') {
+      if (!(face instanceof HTMLCanvasElement)) {
         ctx.fillStyle=face;
         ctx.fill();
       } else {
@@ -297,7 +297,7 @@
     solid(chipEdge,die+3,9,materials.core,'silicon',1.4);
     shade(die+12,flange,.47*(1-amount)**3,4+amount*10,2,3);
     solid(flange,lid,3,'#37363a','rubber');
-    const metal=gradient(ctx,166,0,494,0,['#656a70','#cccece','#83878a','#f1f1eb','#989da3']);
+    const metal=gradient(ctx,-145,-50,145,80,['#656a70','#cccece','#83878a','#f1f1eb','#989da3']);
     solid(flange,lid+3,6,metal,'metal',1.5);
     shade(lid+9,lidEdge,.41,3,3,2);
     solid(lidEdge,lid+9,20,materials.cap,'metal',2.3);
