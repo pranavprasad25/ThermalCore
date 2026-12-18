@@ -1,5 +1,9 @@
 @echo off
 setlocal
+if exist "%~dp0Version.txt" (
+    echo ThermalCore for Windows
+    type "%~dp0Version.txt"
+)
 set "quiet="
 if /i "%~1"=="/quiet" set "quiet=1"
 "%SystemRoot%\System32\sc.exe" query PawnIO >nul 2>&1

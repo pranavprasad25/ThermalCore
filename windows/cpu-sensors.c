@@ -10,13 +10,31 @@ typedef HRESULT (WINAPI *Execute)(HANDLE,const char *,const ULONG64 *,SIZE_T,ULO
 static HMODULE library;
 static HANDLE sensor;
 static Execute execute;
-static BOOL amd;
+static BOOL amd, ratio_clock, package_dts;
+static struct {
+    Lane lane;
+    int tj;
+} intel_core[LANES];
+static DWORD energy_scale;
+static ULONGLONG calibration_time;
+
 static DWORD open_sensor(void) {
     int info[4];
     __cpuid(info,0);
     amd=info[1]==0x68747541 && info[3]==0x69746e65 && info[2]==0x444d4163;
     BOOL intel=info[1]==0x756e6547 && info[3]==0x49656e69 && info[2]==0x6c65746e;
     if (!amd && !intel) return ERROR_NOT_SUPPORTED;
+    if (intel) {
+        int max_leaf=info[0];
+        __cpuid(info,1);
+        unsigned model=((info[0]>>12)&0xf0)|((info[0]>>4)&15);
+        ratio_clock=((info[0]>>8)&15)==6 && (model==0xba || model==0xb7 || model==0xbf);
+        if (max_leaf>=6) {
+            __cpuid(info,6);
+            package_dts=(info[0] & (1<<6))!=0;
+        }
+        calibration_time=0;
+    }
     wchar_t path[MAX_PATH];
     if (!library) {
         if (FAILED(SHGetFolderPathW(NULL,CSIDL_PROGRAM_FILES,NULL,SHGFP_TYPE_CURRENT,path)) ||
@@ -90,53 +108,66 @@ DWORD read_temperatures(Temperatures *t) {
         last_error=cached.package_c>0 ? ERROR_SUCCESS : ERROR_NOT_SUPPORTED;
         return last_error;
     }
-    BOOL sampled[LANES]={0};
+    /* Recheck calibration on resume, after a long pause and once a minute.
+       Core temperatures, frequency and energy counters are always live. */
+    if (!calibration_time || now-calibration_time>=60000 || (energy_time && now-energy_time>=10000)) {
+        ZeroMemory(intel_core,sizeof(intel_core));
+        energy_scale=0;
+        calibration_time=now;
+    }
+    float degrees[LANES]={0}, clocks[LANES]={0};
     int count=0;
+    DWORD_PTR original=0;
     for (int cpu=0;cpu<LANES;cpu++) {
         Lane lane=topology.lane[cpu];
-        if (!lane.present || sampled[lane.core]) continue;
+        int core=lane.core;
+        if (!lane.present || degrees[core]>0) continue;
         DWORD_PTR previous=SetThreadAffinityMask(GetCurrentThread(),(DWORD_PTR)1<<cpu);
         if (!previous) continue;
-        ULONG64 target=0,thermal=0,perf=0;
-        if (GetCurrentProcessorNumber()==(DWORD)cpu &&
-            read_register(0x1a2,&target) && read_register(0x19c,&thermal) && (thermal & (1ULL<<31))) {
+        if (!original) original=previous;
+        if (GetCurrentProcessorNumber()!=(DWORD)cpu) continue;
+        if (!same_lane(intel_core[core].lane,lane)) {
+            ULONG64 target=0;
+            if (!read_register(0x1a2,&target)) continue;
             int tj=(int)((target>>16)&255);
-            int c=tj-(int)((thermal>>16)&255);
-            if (tj>=60 && tj<=125 && c>0 && c<=125) {
-                sampled[lane.core]=TRUE; count++;
-                float mhz=0;
-                /* Raptor Lake uses a 100 MHz reference clock. Other models
-                   use the clock reported by Windows in the client. */
-                int info[4]; __cpuid(info,1);
-                unsigned model=((info[0]>>12)&0xf0)|((info[0]>>4)&15);
-                if ((model==0xba || model==0xb7 || model==0xbf) && read_register(0x198,&perf))
-                    mhz=(float)((perf>>8)&255)*100.0f;
-                for (int i=0;i<LANES;i++) if (topology.lane[i].present && topology.lane[i].core==lane.core) {
-                    cached.celsius[i]=(float)c; cached.mhz[i]=mhz;
-                }
-            }
+            if (tj<60 || tj>125) continue;
+            intel_core[core].tj=tj;
+            intel_core[core].lane=lane;
         }
-        if (!SetThreadAffinityMask(GetCurrentThread(),previous)) return ERROR_INVALID_STATE;
+        ULONG64 thermal=0,perf=0;
+        if (!read_register(0x19c,&thermal) || !(thermal & (1ULL<<31))) continue;
+        int c=intel_core[core].tj-(int)((thermal>>16)&255);
+        if (c<=0 || c>125) continue;
+        degrees[core]=(float)c;
+        count++;
+        if (ratio_clock && read_register(0x198,&perf))
+            clocks[core]=(float)((perf>>8)&255)*100.0f;
+    }
+    if (original && !SetThreadAffinityMask(GetCurrentThread(),original)) {
+        last_error=ERROR_INVALID_STATE;
+        return last_error;
+    }
+    for (int i=0;i<LANES;i++) if (topology.lane[i].present) {
+        int core=topology.lane[i].core;
+        cached.celsius[i]=degrees[core];
+        cached.mhz[i]=clocks[core];
     }
     ULONG64 units=0,counter=0;
-    if (count && read_register(0x606,&units) && read_register(0x611,&counter)) {
+    if (count && !energy_scale && read_register(0x606,&units))
+        energy_scale=1u<<((units>>8)&31);
+    if (count && energy_scale && read_register(0x611,&counter)) {
         if (energy_time && now>energy_time && now-energy_time<10000) {
-            double joules=(DWORD)((DWORD)counter-energy)/(double)(1u<<((units>>8)&31));
+            double joules=(DWORD)((DWORD)counter-energy)/(double)energy_scale;
             cached.watts=(float)(joules*1000/(now-energy_time));
         }
         energy=(DWORD)counter; energy_time=now;
     }
     /* Some Intel CPUs expose a package DTS even when a core DTS is unavailable. */
-    if (count<topology.cores) {
-        int info[4]; __cpuid(info,0);
-        if (info[0]>=6) {
-            __cpuid(info,6);
-            ULONG64 target=0,status=0;
-            if ((info[0] & (1<<6)) && read_register(0x1a2,&target) &&
-                read_register(0x1b1,&status) && (status & (1ULL<<31))) {
-                int tj=(target>>16)&255, c=tj-(int)((status>>16)&255);
-                if (tj>=60 && tj<=125 && c>0 && c<=125) cached.package_c=(float)c;
-            }
+    if (count<topology.cores && package_dts) {
+        ULONG64 target=0,status=0;
+        if (read_register(0x1a2,&target) && read_register(0x1b1,&status) && (status & (1ULL<<31))) {
+            int tj=(target>>16)&255, c=tj-(int)((status>>16)&255);
+            if (tj>=60 && tj<=125 && c>0 && c<=125) cached.package_c=(float)c;
         }
     }
     if (!count && !cached.package_c) { CloseHandle(sensor); sensor=NULL; energy_time=0; }

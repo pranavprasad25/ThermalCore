@@ -55,7 +55,7 @@ def render(catalog):
 
 def add_pack(catalog, source):
     header = (ROOT / "windows" / "pack.h").read_text(encoding="ascii")
-    number = int(re.fullmatch(r"#define THERMALCORE_PACK (\d+)\s*", header).group(1))
+    number = int(re.search(r"^#define THERMALCORE_PACK (\d+)$", header, re.MULTILINE).group(1))
     last = catalog["packs"][-1]["number"] if catalog["packs"] else 0
     digest = checksum(source)
     if last and number == last and digest == catalog["packs"][-1]["sha256"]:

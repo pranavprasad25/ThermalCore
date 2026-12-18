@@ -1,4 +1,5 @@
 ThermalCore for Windows x64
+See Version.txt for the installer version and Pack.txt for the update number.
 
 Extract the entire ZIP. Quit an older ThermalCore tray instance before upgrading.
 Run Setup.cmd. On a first installation, setup offers to download the official
@@ -9,7 +10,7 @@ The panel shows temperature, load and clock speed. Close the panel to continue
 monitoring, or choose Stop monitoring to end the session. Starting again asks
 for consent. Check for updates compares the installed pack with the public site.
 
-Pack 3 / version 3.0.0 supports one x64 CPU socket and one Windows processor
+ThermalCore supports one x64 CPU socket and one Windows processor
 group (up to 64 logical CPUs). Setup installs both CPU sensor modules.
 Intel digital sensors can supply per-core readings or a package temperature.
 Supported AMD Ryzen Zen CPUs report one CPU control temperature (Tctl).
