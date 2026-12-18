@@ -4,7 +4,6 @@
   const dialog = document.querySelector('#playground');
   const stage = dialog.querySelector('.pieces');
   const reset = dialog.querySelector('button');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const parts = [
     '.mast .wordmark', 'nav a', '.tools > *', '.intro > *',
     '.board', '.map figcaption', '.player', '.plot', '.transfer',
@@ -196,9 +195,9 @@
   reset.addEventListener('click', restore);
   addEventListener('resize', restore);
   function preference() {
-    button.hidden = reduced.matches;
-    if (reduced.matches) restore();
+    button.hidden = document.body.classList.contains('still');
+    if (button.hidden) restore();
   }
   preference();
-  reduced.addEventListener('change', preference);
+  document.addEventListener('motionchange', preference);
 })();

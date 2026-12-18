@@ -37,20 +37,32 @@ frame.onload = async () => {
       }
       assert($('h1').offsetHeight < parseFloat(getComputedStyle($('h1')).lineHeight)*2.5, 'Headline wraps '+width);
     }
+    const reduce = frame.contentWindow.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    assert($('#gravity').hidden===reduce && $('#scatter').hidden===reduce, 'OS motion');
+    if (!reduce) $('#motion-toggle').click();
+    assert($('#gravity').hidden && $('#scatter').hidden, 'Reduce motion');
+    $('#enable-motion').click();
     const canvas = $('canvas');
     const data = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
     assert(data.filter((v,i)=> i%4===3 && v>0).length > 35000, 'Blank canvas');
     assert(!$('#scatter').hidden, 'Scatter disabled');
     $('#scatter').click();
     assert($('.disturbed'), 'Scatter did not respond');
+    const cover = $('.finished .upper');
+    assert(cover.getBBox().width > 350, 'Missing SVG layer');
     const input = $('.wipe input');
     input.value = 85;
     input.dispatchEvent(new Event('input'));
     assert($('#reveal rect').getAttribute('width')==='510','Wipe');
     assert(!$('#explode').hidden && !$('#play').hidden, 'Show controls');
+    $('.assembly').scrollIntoView({block:'center'});
+    frame.contentWindow.dispatchEvent(new Event('scroll'));
+    await wait(150);
     const before = $('#explode').getAttribute('aria-pressed');
     $('#explode').click();
     assert($('#explode').getAttribute('aria-pressed')!==before,'Layer toggle');
+    frame.contentWindow.scrollTo(0,0);
+    await wait(100);
     $('#gravity').click();
     assert($('dialog').open && d.querySelectorAll('.piece').length>6,'Gravity');
     $('.reset button').click();

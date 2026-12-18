@@ -140,7 +140,7 @@
       const y = (points[i+1] + offsets[k+1]) * scale;
       if (x < 0 || y < 0 || x >= width-1 || y >= height-1) continue;
       const j = ((y|0) * width + (x|0)) * 4;
-      const fx = x % 1, fy = y % 1;
+      const fx = x - (x|0), fy = y - (y|0);
       const r = points[i+2], g = points[i+3], b = points[i+4];
       const intensity = scale * 1.48;
       blend(j, (1-fx) * (1-fy) * intensity, r, g, b);
@@ -154,7 +154,7 @@
     const canvas = document.querySelector('.board canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const paused = () => document.body.classList.contains('still');
     const button = document.querySelector('#scatter');
     const board = canvas.parentElement;
     const small = canvas.clientWidth < 480;
@@ -183,7 +183,7 @@
       draw();
     }
     function update(now) {
-      if (now - lastImpulse > 1450 || motion.matches) {
+      if (now - lastImpulse > 1450 || paused()) {
         settle();
         return;
       }
@@ -222,7 +222,7 @@
       tick = requestAnimationFrame(update);
     }
     function blow(x, y, radius, strength) {
-      if (motion.matches) return;
+      if (paused()) return;
       if (performance.now() - lastImpulse > 90) previous = null;
       lastImpulse = performance.now();
       cursor = {x, y, radius, strength};
@@ -235,8 +235,8 @@
            92, event.type === 'pointerdown' ? 38 : 14);
     }
     function preference() {
-      button.hidden = motion.matches;
-      canvas.classList.toggle('active', !motion.matches);
+      button.hidden = paused();
+      canvas.classList.toggle('active', !paused());
       settle();
     }
     canvas.addEventListener('pointermove', scatter);
@@ -246,11 +246,12 @@
       previous = null;
       blow(340, 201, 267, 64);
     });
-    motion.addEventListener('change', preference);
+    document.addEventListener('motionchange', preference);
     new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting && tick) settle();
     }).observe(canvas);
     preference();
+    board.classList.add('painted');
   }
 
   mountChip();

@@ -2,6 +2,23 @@
   'use strict';
   const $ = selector => document.querySelector(selector);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const enable = $('#enable-motion');
+  const toggle = $('#motion-toggle');
+  function setMotion(still) {
+    document.body.classList.toggle('still', still);
+    enable.hidden = !still;
+    toggle.hidden = false;
+    toggle.textContent = still ? 'Enable motion' : 'Reduce motion';
+    document.dispatchEvent(new Event('motionchange'));
+  }
+  reduced.addEventListener('change', () => setMotion(reduced.matches));
+  toggle.addEventListener('click', () => setMotion(!document.body.classList.contains('still')));
+  enable.addEventListener('click', () => {
+    setMotion(false);
+    $('#gravity').focus({preventScroll:true});
+  });
+  setMotion(reduced.matches);
+
   const assembly = $('.assembly');
   const wipe = $('.wipe');
   const range = $('.wipe input');
@@ -30,7 +47,7 @@
     if (travel < 0 || travel > 1) manual = false;
     if (!manual) {
       const phase = Math.min(1, Math.max(0, (Math.min(travel, 1-travel) - .14) / .30));
-      target = reduced.matches ? 0 : phase * phase * (3 - 2 * phase);
+      target = document.body.classList.contains('still') ? 0 : phase * phase * (3 - 2 * phase);
     }
     const open = target > .5;
     if (explode.getAttribute('aria-pressed') !== String(open)) {
@@ -42,7 +59,7 @@
     raf = 0;
     const dt = Math.min(2, (now - lastTime) / 16.67 || 1);
     lastTime = now;
-    spread += (target - spread) * (reduced.matches ? 1 : 1 - .81 ** dt);
+    spread += (target - spread) * (document.body.classList.contains('still') ? 1 : 1 - .81 ** dt);
     if (Math.abs(target - spread) < .001) spread = target;
     if (progress !== spread) {
       progress = spread;
@@ -50,7 +67,7 @@
     }
     velocity = (velocity - warp * .105 * dt) * .75 ** dt;
     warp += velocity * dt;
-    if (reduced.matches || Math.abs(warp) + Math.abs(velocity) < .06) {
+    if (document.body.classList.contains('still') || Math.abs(warp) + Math.abs(velocity) < .06) {
       velocity = warp = 0;
       steps.classList.remove('bending');
     } else {
@@ -65,7 +82,7 @@
   function scrollMotion() {
     const delta = scrollY - lastScroll;
     lastScroll = scrollY;
-    if (!reduced.matches && delta) {
+    if (!document.body.classList.contains('still') && delta) {
       const rect = steps.getBoundingClientRect();
       if (rect.top < innerHeight && rect.bottom > 0) {
         velocity = Math.max(-15, Math.min(15, velocity + delta * .105));
@@ -83,7 +100,7 @@
   });
   addEventListener('scroll', scrollMotion, {passive:true});
   addEventListener('resize', scrollMotion);
-  reduced.addEventListener('change', scrollMotion);
+  document.addEventListener('motionchange', scrollMotion);
   new ResizeObserver(scrollMotion).observe(document.body);
   scrollMotion();
 
