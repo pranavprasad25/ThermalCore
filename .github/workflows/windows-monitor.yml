@@ -23,7 +23,8 @@ jobs:
             throw 'Unexpected prior installer'
           }
           Expand-Archive -LiteralPath $previous -DestinationPath "$root/prior"
-          $install = Start-Process msiexec.exe -ArgumentList "/i `"$root/prior/ThermalCore.msi`" /qn /norestart" -Wait -PassThru
+          $priorMsi = (Get-Item -LiteralPath "$root/prior/ThermalCore.msi").FullName
+          $install = Start-Process msiexec.exe -ArgumentList "/i `"$priorMsi`" /qn /norestart" -Wait -PassThru
           if ($install.ExitCode) { throw "Baseline install returned $($install.ExitCode)" }
           & "$root/ThermalCore/Setup.cmd" /quiet
           if ($LASTEXITCODE) { throw "Pack setup returned $LASTEXITCODE" }
