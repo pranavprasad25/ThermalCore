@@ -6,6 +6,10 @@
       <Directory Id="INSTALLDIR" Name="ThermalCore">
         <Component Id="Tray" Guid="90253BEF-0B50-405E-ACDE-C298C90667B0">
           <File Id="TrayExe" Source="$(var.Bin)/ThermalCore.exe" KeyPath="yes" />
+          <File Id="AppLicense" Source="$(var.Notices)/ThermalCore-LICENSE.txt" />
+          <File Id="ModuleLicense" Source="$(var.Notices)/PawnIO-Modules-LICENSE.txt" />
+          <File Id="ThirdParty" Source="$(var.Notices)/THIRD-PARTY.txt" />
+          <File Id="ModuleSource" Source="$(var.Notices)/PawnIO-Modules-source.zip" />
           <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="ThermalCore" Type="string" Value="&quot;[#TrayExe]&quot;" />
         </Component>
         <Component Id="Broker" Guid="85ABD9A6-2571-45EB-8880-4871385474D2">

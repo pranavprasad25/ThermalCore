@@ -176,7 +176,7 @@ static BOOL belongs_to_client(DWORD tid,HANDLE client,DWORD session) {
 static DWORD serve(void) {
     PSECURITY_DESCRIPTOR sd=NULL;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
-        L"D:P(A;;GA;;;SY)(A;;0x12008b;;;AU)",SDDL_REVISION_1,&sd,NULL)) return GetLastError();
+        L"D:P(A;;GA;;;SY)(A;;0x12008b;;;IU)(A;;0x12008b;;;BA)",SDDL_REVISION_1,&sd,NULL)) return GetLastError();
     SECURITY_ATTRIBUTES sa={sizeof(sa),sd,FALSE};
     HANDLE pipe=CreateNamedPipeW(PIPE_NAME,PIPE_ACCESS_DUPLEX|FILE_FLAG_OVERLAPPED|FILE_FLAG_FIRST_PIPE_INSTANCE,
                 PIPE_TYPE_MESSAGE|PIPE_READMODE_MESSAGE|PIPE_WAIT|PIPE_REJECT_REMOTE_CLIENTS,1,1024,1024,0,&sa);
@@ -188,14 +188,16 @@ static DWORD serve(void) {
     int captures=0;
     while (WaitForSingleObject(shutdown_event,0)==WAIT_TIMEOUT && accept_client(pipe)) {
         Request request={0}; Reply reply={0};
-        ULONG pid,session;
+        ULONG pid,session,process_session;
         if (GetNamedPipeClientProcessId(pipe,&pid) && GetNamedPipeClientSessionId(pipe,&session) &&
             exchange(pipe,&request,sizeof(request),FALSE,shutdown_event)) {
             HANDLE proc=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid),token=NULL;
-            if (proc && OpenProcessToken(proc,TOKEN_QUERY,&token)) {
+            if (proc && ProcessIdToSessionId(pid,&process_session) && process_session==session &&
+                OpenProcessToken(proc,TOKEN_QUERY,&token)) {
                 ULONGLONG now=GetTickCount64();
                 if (now>=next_window) { captures=0; next_window=now+15000; }
-                if (request.sensors) reply.error=read_temperatures(&reply.temperatures);
+                if (!valid_request(&request)) reply.error=ERROR_INVALID_PARAMETER;
+                else if (request.sensors) reply.error=read_temperatures(&reply.temperatures);
                 else if (captures>=2) reply.error=ERROR_RETRY;
                 else if (request.watch && (request.destination<0 || request.destination>=LANES ||
                           !belongs_to_client(request.watch,token,session))) reply.error=ERROR_ACCESS_DENIED;

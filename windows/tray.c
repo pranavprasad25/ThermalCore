@@ -78,9 +78,14 @@ static DWORD WINAPI monitor(void *arg) {
         if (!history.tracking) alerted=FALSE;
         if (next.valid) {
             uint64_t eligible=hotspot_lanes(&next.sample,ready);
+            /* A faster placement check need not generate extra desktop alerts. */
             if (ready && !alerted && now>=next_alert) {
-                PostMessageW(window,HEAT_ALERT,0,0);
-                alerted=TRUE; next_alert=now+60000;
+                for (int i=0;i<LANES;i++) {
+                    if (!(ready & (UINT64_C(1)<<i)) || now-history.since[i]<ALERT_MS) continue;
+                    PostMessageW(window,HEAT_ALERT,0,0);
+                    alerted=TRUE; next_alert=now+60000;
+                    break;
+                }
             }
             if (placement.active) {
                 int a=placement.source.core,b=placement.target.core;
@@ -104,7 +109,7 @@ static DWORD WINAPI monitor(void *arg) {
                 }
             } else if (ready && !eligible) wcscpy(next.status,L"Sustained heat. No eligible same-class destination available.");
             else if (eligible) wcscpy(next.status,L"Hotspot detected. Waiting for the placement cooldown.");
-            else if (!ready && history.tracking) wcscpy(next.status,L"Checking whether heat and CPU load persist for 7 seconds.");
+            else if (!ready && history.tracking) wcscpy(next.status,L"Checking whether heat and CPU load persist.");
             else if (!ready && next.sample.package_c>0) wcscpy(next.status,L"Monitoring CPU temperature and per-core load and clock.");
             else if (!ready) wcscpy(next.status,L"Monitoring core temperatures, load and clock speeds.");
         }
@@ -303,7 +308,7 @@ static LRESULT CALLBACK dispatch(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         NOTIFYICONDATAW alert=icon;
         alert.uFlags=NIF_INFO; alert.dwInfoFlags=NIIF_WARNING;
         wcscpy(alert.szInfoTitle,L"ThermalCore: sustained CPU heat");
-        wcscpy(alert.szInfo,L"A busy core has met the heat and load criteria for 7 seconds. Open the monitor for placement status.");
+        wcscpy(alert.szInfo,L"A busy core is staying hot. Open the monitor for placement status.");
         Shell_NotifyIconW(NIM_MODIFY,&alert);
         return 0;
     }

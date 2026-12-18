@@ -19,6 +19,10 @@ Supported AMD Ryzen Zen CPUs report one CPU control temperature (Tctl).
 Windows supplies per-core load and clock estimates. A dash marks missing data.
 
 Placement requires sustained heat and a lighter receiver of the same class.
+With individual sensors, ThermalCore checks a busy core after two seconds
+if it is above 85 °C. Between 80 and 85 °C it waits three seconds and
+requires a 10 °C gap or a 20% clock advantage. A CPU-wide temperature
+requires seven seconds of sustained heat and load.
 The scheduler checks both threads of an SMT core and skips busy siblings.
 It avoids the foreground window thread and threads above normal priority.
 With a CPU-wide sensor the source must reach 70% load and both cores must

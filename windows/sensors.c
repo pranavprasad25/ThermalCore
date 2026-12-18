@@ -81,14 +81,9 @@ static BOOL source_under_pressure(const Sample *s,Lane source) {
     if (s->load[c]>100) return FALSE;
     if (s->package_c>0) return s->package_c>HOT_C && s->load[c]>=EARLY_LOAD;
     if (s->temp[c]>HOT_C && s->load[c]>=SOURCE_LOAD) return TRUE;
-    if (s->temp[c]<=WARM_C || s->mhz[c]<=0 || s->load[c]<early_load(s,c)) return FALSE;
-    /* Time the source independently of whether the prospective receiver stays unparked. */
-    for (int i=0;i<LANES;i++) {
-        Lane peer=s->lane[i];
-        if (peer.present && peer.tier==source.tier && peer.kind==source.kind && peer.core!=c && s->mhz[peer.core]>0 &&
-            s->mhz[c]>=1.2f*s->mhz[peer.core]) return TRUE;
-    }
-    return FALSE;
+    /* A clock change or a parked peer should not erase the busy core's
+       history. Evaluate the actual receiver separately, also after tracing. */
+    return s->temp[c]>WARM_C && s->load[c]>=early_load(s,c);
 }
 
 uint64_t sustained_heat(HeatHistory *h,const Sample *s,ULONGLONG now) {
@@ -101,17 +96,25 @@ uint64_t sustained_heat(HeatHistory *h,const Sample *s,ULONGLONG now) {
     h->last=now;
     if (!s) return 0;
     int excluded=excluded_tier(s);
-    uint64_t tracking=0, ready=0;
+    uint64_t tracking=0, repeated=0, ready=0;
     for (int i=0;i<LANES;i++) {
         Lane lane=s->lane[i];
         if (!lane.present || !lane.available || lane.tier==excluded || !source_under_pressure(s,lane)) continue;
         uint64_t bit=UINT64_C(1)<<i;
         tracking|=bit;
-        if (!(h->tracking & bit) || !same_lane(h->identity[i],lane)) h->since[i]=now;
+        if (!(h->tracking & bit) || !same_lane(h->identity[i],lane)) {
+            h->since[i]=now;
+        } else {
+            repeated|=bit;
+            DWORD dwell=h->package_mode ? PACKAGE_DWELL_MS :
+                (s->temp[lane.core]>HOT_C ? HOT_DWELL_MS : WARM_DWELL_MS);
+            /* Require at least three readings even if a poll was delayed. */
+            if ((h->repeated & bit) && now-h->since[i]>=dwell) ready|=bit;
+        }
         h->identity[i]=lane;
-        if (now-h->since[i]>=DWELL_MS) ready|=bit;
     }
     h->tracking=tracking;
+    h->repeated=repeated;
     return ready;
 }
 
@@ -124,8 +127,10 @@ int cooler_allowed(const Sample *s, int from, DWORD_PTR mask) {
         Lane d=s->lane[i];
         if (!(mask & ((DWORD_PTR)1<<i)) || !d.present || !d.available || d.core==src.core || d.tier!=src.tier) continue;
         if (src.kind!=d.kind || (s->package_c>0 && src.cache!=d.cache)) continue;
-        if (!has_headroom(s,src.core,d.core) ||
-            (s->package_c<=0 && s->temp[src.core]<=HOT_C && (s->mhz[d.core]<=0 || s->mhz[src.core]<1.2f*s->mhz[d.core]))) continue;
+        if (!has_headroom(s,src.core,d.core)) continue;
+        if (s->package_c<=0 && s->temp[src.core]<=HOT_C &&
+            s->temp[src.core]-s->temp[d.core]<EARLY_GAP_C &&
+            (s->mhz[d.core]<=0 || s->mhz[src.core]<1.2f*s->mhz[d.core])) continue;
         /* Ten extra load points cost one degree of margin among eligible receivers. */
         int prev=best<0 ? d.core : s->lane[best].core;
         if (best>=0 && d.core==prev) {
@@ -144,16 +149,11 @@ int cooler_lane(const Sample *s, int from) {
 
 uint64_t hotspot_lanes(const Sample *s,uint64_t ready) {
     uint64_t lanes=0;
-    int best=-1;
+    /* Let the single trace find the busiest eligible thread, even if
+       Windows moves work between hot cores during the capture. */
     for (int i=0;i<LANES;i++) {
         uint64_t bit=UINT64_C(1)<<i;
-        if (!(ready & bit) || cooler_lane(s,i)<0) continue;
-        int c=s->lane[i].core;
-        if (best<0 || (s->package_c>0 ? s->load[c]>s->load[best] :
-            s->temp[c]>s->temp[best] || (s->temp[c]==s->temp[best] && s->load[c]>s->load[best]))) {
-            best=c; lanes=0;
-        }
-        if (c==best) lanes|=bit;
+        if ((ready & bit) && cooler_lane(s,i)>=0) lanes|=bit;
     }
     return lanes;
 }

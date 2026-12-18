@@ -1,5 +1,11 @@
 @echo off
-setlocal
+setlocal EnableExtensions DisableDelayedExpansion
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
+set "TC_MSI=%~dp0ThermalCore.msi"
+set "TC_EXPECTED_SHA256=@MSI_SHA256@"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
+  "$ErrorActionPreference='Stop'; if ((Get-FileHash -LiteralPath $env:TC_MSI -Algorithm SHA256).Hash -ne $env:TC_EXPECTED_SHA256) {throw 'Installer verification failed. Download the complete ZIP again.'}"
+if errorlevel 1 exit /b 1
 if exist "%~dp0Version.txt" (
     echo ThermalCore for Windows
     type "%~dp0Version.txt"
@@ -12,10 +18,9 @@ if exist "%ProgramW6432%\PawnIO\PawnIOLib.dll" goto install
 if exist "%ProgramFiles%\PawnIO\PawnIOLib.dll" goto install
 :driver
 if defined quiet goto fetch
-choice /M "Install the signed PawnIO sensor driver for AMD and Intel CPU temperatures through setup"
-if errorlevel 2 exit /b 1
+"%SystemRoot%\System32\choice.exe" /M "Install the signed PawnIO sensor driver for AMD and Intel CPU temperatures through setup"
+if not "%errorlevel%"=="1" exit /b 1
 :fetch
-set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command ^
   "$ErrorActionPreference='Stop'; $file=Join-Path $env:TEMP ('PawnIO-'+[guid]::NewGuid()+'.exe');" ^
   "Invoke-WebRequest -UseBasicParsing 'https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe' -OutFile $file;" ^

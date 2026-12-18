@@ -23,6 +23,7 @@ static inline float ryzen_control_temperature(uint32_t raw) {
 #define WARM_C 80
 #define DEST_LIMIT_C 80
 #define GAP_C 6
+#define EARLY_GAP_C 10
 #define SOURCE_LOAD 45
 #define EARLY_LOAD 70
 #define SMT_EARLY_LOAD 45
@@ -31,7 +32,11 @@ static inline float ryzen_control_temperature(uint32_t raw) {
 #define LOAD_GAP 25
 #define SAMPLE_MS 2000
 #define HOT_SAMPLE_MS 1000
-#define DWELL_MS 7000
+#define HOT_DWELL_MS 2000
+#define WARM_DWELL_MS 3000
+#define PACKAGE_DWELL_MS 7000
+#define ALERT_MS 7000
+#define RECOVERY_MS 7000
 #define MAX_SAMPLE_GAP_MS 3500
 #define RETRY_MS 30000
 #define RECHECK_MS 15000
@@ -61,6 +66,7 @@ typedef struct {
     BOOL package_mode;
     ULONGLONG last, since[LANES];
     uint64_t tracking;
+    uint64_t repeated;
     Lane identity[LANES];
 } HeatHistory;
 /* Passing NULL breaks continuity for every sensor. Returns eligible source lanes. */

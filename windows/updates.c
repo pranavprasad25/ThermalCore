@@ -14,7 +14,11 @@ DWORD WINAPI check_update(void *unused) {
                                                 WINHTTP_FLAG_SECURE|WINHTTP_FLAG_REFRESH) : NULL;
     DWORD code=0, size=sizeof(code),used=0;
     char body[32]={0};
-    if (request && WinHttpSendRequest(request,NULL,0,NULL,0,0,0) && WinHttpReceiveResponse(request,NULL) &&
+    DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    DWORD disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
+    if (request && WinHttpSetOption(request,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)) &&
+        WinHttpSetOption(request,WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof(disabled)) &&
+        WinHttpSendRequest(request,NULL,0,NULL,0,0,0) && WinHttpReceiveResponse(request,NULL) &&
         WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,NULL,&code,&size,NULL) && code==200) {
         while (used<sizeof(body)-1) {
             DWORD bytes=0;
@@ -22,8 +26,9 @@ DWORD WINAPI check_update(void *unused) {
             if (!bytes) {
                 char *end=NULL;
                 unsigned long pack=strtoul(body,&end,10);
-                if (body[0]>='1' && body[0]<='9' && pack<1000000 && pack>0) {
-                    while (*end=='\r' || *end=='\n') end++;
+                if (body[0]>='1' && body[0]<='9' && pack<=65535 && pack>0) {
+                    if (*end=='\r' && end[1]=='\n') end++;
+                    if (*end=='\n') end++;
                     if (end==body+used) result=pack>THERMALCORE_PACK ? UPDATE_AVAILABLE : UP_TO_DATE;
                 }
                 break;

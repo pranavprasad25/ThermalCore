@@ -6,7 +6,7 @@ jobs:
   portable-monitor:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install the MSI authoring tool
@@ -18,10 +18,15 @@ jobs:
         run: |
           $root = "$env:RUNNER_TEMP/thermalcore-monitor"
           $msi = (Get-Item -LiteralPath "$root/ThermalCore/ThermalCore.msi").FullName
-          $previous = 'docs/packs/thermalcore-pack-3.zip'
-          if ((Get-FileHash $previous).Hash -ne 'c571d4da916f9c626780c3dfa2dd9a74a0da7d9308fa8f7de190799452691560') {
+          $previous = 'docs/packs/thermalcore-pack-6.zip'
+          if ((Get-FileHash $previous).Hash -ne '6184ddc6ff01feb78a083556616f43c79fc05b20186779538b7120eaa62dfa50') {
             throw 'Unexpected prior installer'
           }
+          $invalid = New-Item -ItemType Directory -Path "$root/bad-package"
+          Copy-Item "$root/ThermalCore/Setup.cmd" $invalid.FullName
+          Set-Content "$invalid/ThermalCore.msi" -Value 'Invalid MSI'
+          & "$invalid/Setup.cmd" /quiet
+          if ($LASTEXITCODE -ne 1) { throw 'Setup must reject an incorrect MSI before installing anything.' }
           Expand-Archive -LiteralPath $previous -DestinationPath "$root/prior"
           $priorMsi = (Get-Item -LiteralPath "$root/prior/ThermalCore.msi").FullName
           $install = Start-Process msiexec.exe -ArgumentList "/i `"$priorMsi`" /qn /norestart" -Wait -PassThru
@@ -37,7 +42,12 @@ jobs:
               $resource = (Get-Item "$env:ProgramFiles/ThermalCore/$binary").VersionInfo
               if ($resource.ProductVersion -ne $version) { throw "Incorrect installed version of $binary" }
             }
-            Write-Output "Verified upgrade from 3.0.0 to $version"
+            Write-Output "Verified upgrade from 3.1.0 to $version"
+            foreach ($notice in 'ThermalCore-LICENSE.txt','PawnIO-Modules-LICENSE.txt','PawnIO-Modules-source.zip','THIRD-PARTY.txt') {
+              if ((Get-FileHash "$root/ThermalCore/$notice").Hash -ne (Get-FileHash "$env:ProgramFiles/ThermalCore/$notice").Hash) {
+                throw "Installed notice mismatch for $notice"
+              }
+            }
             if (!(Get-Service PawnIO)) { throw 'Setup did not install the driver.' }
             foreach ($module in 'IntelMSR.bin','AMDFamily17.bin') {
               if (!(Test-Path -LiteralPath "$env:ProgramFiles/ThermalCore/$module")) { throw "Missing sensor module $module" }

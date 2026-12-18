@@ -8,6 +8,14 @@ DWORD request_temperatures(Temperatures *t, HANDLE quit);
 typedef struct { BOOL sensors; uint64_t hot; DWORD watch; int destination; } Request;
 typedef struct { Candidate best; Temperatures temperatures; BOOL observed; DWORD error; } Reply;
 
+/* Exactly one operation per message. Reject ambiguous input before a
+   privileged sensor read or a scheduler capture can begin. */
+static inline BOOL valid_request(const Request *r) {
+    if (r->sensors) return r->sensors==TRUE && !r->hot && !r->watch && r->destination==0;
+    if (r->hot) return !r->watch && r->destination==-1;
+    return r->watch && r->destination>=0 && r->destination<LANES;
+}
+
 /* Message sizes are fixed. Cancel and drain pending I/O before freeing the
    OVERLAPPED storage on timeout, service shutdown or client disconnect. */
 static inline BOOL exchange(HANDLE pipe, void *buffer, DWORD size, BOOL write, HANDLE quit) {

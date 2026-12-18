@@ -1,6 +1,6 @@
 /* Disposable Windows CI runner only. Thermal input is an in-process fixture; the worker,
    kernel context switches, installed service and scheduler are real. */
-#include "thermal.h"
+#include "broker.h"
 #undef NDEBUG
 #include <assert.h>
 /* This substitution is linked only into check.exe. The production monitor
@@ -66,6 +66,13 @@ static void intel_layout(int performance,int efficient,int threads_per_p) {
 }
 
 static void policy_test(void) {
+    assert(valid_request(&(Request){.sensors=TRUE}));
+    assert(valid_request(&(Request){.hot=1,.destination=-1}));
+    assert(valid_request(&(Request){.watch=1,.destination=0}));
+    assert(!valid_request(&(Request){0}));
+    assert(!valid_request(&(Request){.sensors=TRUE,.hot=1}));
+    assert(!valid_request(&(Request){.watch=1,.destination=LANES}));
+    assert(!valid_request(&(Request){.hot=1,.watch=2,.destination=-1}));
     assert(raptor_lake(0xb06a2) && raptor_lake(0xb0671) && raptor_lake(0xb06f5));
     assert(!raptor_lake(0x906ea) && !raptor_lake(0xb0f71));
     intel_layout(4,0,2);
@@ -94,31 +101,40 @@ static void policy_test(void) {
     s.load[1]=41; assert(cooler_lane(&s,0)<0);
     s.load[1]=0; s.temp[1]=84.5f; assert(cooler_lane(&s,0)<0);
     s.temp[0]=70; s.temp[1]=60; assert(cooler_lane(&s,0)<0);
-    s.temp[0]=82; s.load[0]=75; s.mhz[0]=3000; s.mhz[1]=2400;
+    s.temp[0]=82; s.temp[1]=75; s.load[0]=75; s.mhz[0]=3000; s.mhz[1]=2400;
     assert(cooler_lane(&s,0)==2);
     s.load[0]=45; assert(cooler_lane(&s,0)==2);
     s.lane[1].present=FALSE; assert(cooler_lane(&s,0)<0);
     s.lane[1].present=TRUE; s.load[0]=75;
     s.mhz[1]=2600; assert(cooler_lane(&s,0)<0);
     s.mhz[1]=0; assert(cooler_lane(&s,0)<0);
+    s.temp[1]=72; assert(cooler_lane(&s,0)==2); /* 10 C margin even at shared clocks */
+    s.temp[1]=72.5f; assert(cooler_lane(&s,0)<0);
     s.temp[0]=90; s.load[0]=20; assert(cooler_lane(&s,0)<0);
     s.load[0]=60; s.load[1]=39; assert(cooler_lane(&s,0)<0);
     s.load[1]=0;
     HeatHistory h={0};
     s.temp[0]=85.5f;
-    for (DWORD t=0;t<7000;t+=HOT_SAMPLE_MS) assert(!sustained_heat(&h,&s,t));
-    assert(!sustained_heat(&h,&s,6999));
+    assert(!sustained_heat(&h,&s,0));
+    assert(!sustained_heat(&h,&s,1999));
     s.temp[1]=93; s.load[1]=75; /* A new hotspot cannot borrow the first core's dwell. */
+    assert(sustained_heat(&h,&s,2000)==3);
+    s.temp[0]=80;
+    assert(!sustained_heat(&h,&s,3000));
+    s.temp[0]=84; s.temp[1]=70; s.load[1]=0;
+    for (DWORD t=4000;t<7000;t+=HOT_SAMPLE_MS) assert(!sustained_heat(&h,&s,t));
     assert(sustained_heat(&h,&s,7000)==3);
-    s.temp[0]=85;
-    assert(!sustained_heat(&h,&s,8000));
+    assert(!sustained_heat(&h,NULL,8000));
     s.temp[0]=95;
     assert(!sustained_heat(&h,&s,9000));
-    assert(!sustained_heat(&h,NULL,10000));
-    for (DWORD t=11000;t<18000;t+=HOT_SAMPLE_MS) assert(!sustained_heat(&h,&s,t));
-    s.lane[2].set_id++;
-    assert(sustained_heat(&h,&s,18000)==3);
-    assert(!sustained_heat(&h,&s,24000)); /* sleep / missing samples */
+    assert(!sustained_heat(&h,&s,11000)); /* two readings cannot trigger */
+    s.lane[0].set_id++;
+    assert(sustained_heat(&h,&s,12000)==2);
+    assert(!sustained_heat(&h,&s,18000)); /* sleep / missing samples */
+    s.package_c=90; s.load[0]=75;
+    for (DWORD t=19000;t<26000;t+=HOT_SAMPLE_MS) assert(!sustained_heat(&h,&s,t));
+    assert(sustained_heat(&h,&s,26000)==3);
+    s.package_c=0;
     s.temp[1]=79; s.load[1]=0;
     assert(cooler_allowed(&s,0,1)<0);
     s.lane[2].available=FALSE;
@@ -128,7 +144,8 @@ static void policy_test(void) {
     assert(cooler_lane(&s,3)==4);
     s.temp[3]=85; assert(cooler_lane(&s,3)<0);
     s.temp[3]=70; s.lane[2].available=TRUE;
-    assert(hotspot_lanes(&s,15)==3); /* Both SMT lanes of the single hottest source. */
+    assert(hotspot_lanes(&s,15)==11); /* Both eligible sources, including both SMT lanes. */
+    assert(hotspot_lanes(&s,3)==3);
     Placement p={.active=TRUE,.from=0,.to=2,.source=s.lane[0],.target=s.lane[2]};
     s.temp[0]=78; s.temp[1]=82;
     update_placement(&p,&s,1000); assert(p.active && !p.recovering);
@@ -136,6 +153,9 @@ static void policy_test(void) {
     update_placement(&p,&s,2000); update_placement(&p,NULL,3000);
     for (DWORD t=4000;t<11000;t+=1000) { update_placement(&p,&s,t); assert(p.active); }
     update_placement(&p,&s,11000); assert(!p.active);
+    p.active=TRUE; s.temp[0]=94;
+    update_placement(&p,&s,RETRY_MS-1); assert(p.active);
+    update_placement(&p,&s,RETRY_MS); assert(!p.active);
 }
 
 static int load(int from,int to) {
@@ -201,7 +221,7 @@ int main(int argc,char **argv) {
         if (!read_sample(&s,msg,180)) break;
         ULONGLONG now=GetTickCount64();
         hot=sustained_heat(&history,&s,now);
-        if (now-start<DWELL_MS) assert(!hot);
+        if (now-start<(package_test ? PACKAGE_DWELL_MS : HOT_DWELL_MS)) assert(!hot);
         if (!hot) Sleep(history.tracking ? HOT_SAMPLE_MS : SAMPLE_MS);
     } while (!hot && GetTickCount64()-start<20000);
     int source=-1,destination=-1;

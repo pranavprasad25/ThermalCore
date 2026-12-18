@@ -1,0 +1,24 @@
+ThermalCore for Windows
+
+ThermalCore code is distributed under the MIT license.
+See ThermalCore-LICENSE.txt for the copyright and permission notice.
+
+PawnIO.Modules 0.2.12
+Copyright (C) 2025 namazso
+
+IntelMSR.bin and AMDFamily17.bin are unmodified modules from
+https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12
+They are licensed under GNU LGPL version 2.1 or later.
+The license is in PawnIO-Modules-LICENSE.txt. The corresponding upstream
+source, including notices, is in PawnIO-Modules-source.zip.
+These modules are supplied without warranty. Their license permits
+modification and redistribution under its terms.
+
+PawnIO is a separate Windows driver and library. Setup checks for an
+existing installation and can download the official 2.2.0 installer.
+The installer is not bundled. Its own license terms apply.
+https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0
+https://github.com/namazso/PawnIO
+
+The two module files and these notices are installed alongside ThermalCore.
+Removing ThermalCore leaves the separately installed PawnIO driver in place.

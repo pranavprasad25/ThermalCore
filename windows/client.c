@@ -29,10 +29,23 @@ static DWORD query(Request *req,Reply *reply,HANDLE quit) {
     while (state.dwCurrentState!=SERVICE_RUNNING && GetTickCount64()<deadline &&
            WaitForSingleObject(quit,50)==WAIT_TIMEOUT &&
            QueryServiceStatusEx(svc,SC_STATUS_PROCESS_INFO,(BYTE *)&state,sizeof(state),&bytes)) {}
-    WaitNamedPipeW(PIPE_NAME,500);
-    HANDLE pipe=CreateFileW(PIPE_NAME,GENERIC_READ|FILE_WRITE_DATA,0,NULL,OPEN_EXISTING,
-                            FILE_FLAG_OVERLAPPED|SECURITY_SQOS_PRESENT|SECURITY_IDENTIFICATION,NULL);
-    if (pipe==INVALID_HANDLE_VALUE) { error=GetLastError(); CloseServiceHandle(svc); return error; }
+    /* A 900 ms scheduler capture occupies the service's single connection.
+       Sensor reads can wait for it, but never resubmit a trace request. */
+    deadline=GetTickCount64()+(req->sensors ? 1500 : 500);
+    HANDLE pipe;
+    for (;;) {
+        if (WaitForSingleObject(quit,0)!=WAIT_TIMEOUT) {
+            CloseServiceHandle(svc); return ERROR_CANCELLED;
+        }
+        pipe=CreateFileW(PIPE_NAME,GENERIC_READ|FILE_WRITE_DATA,0,NULL,OPEN_EXISTING,
+                         FILE_FLAG_OVERLAPPED|SECURITY_SQOS_PRESENT|SECURITY_IDENTIFICATION,NULL);
+        if (pipe!=INVALID_HANDLE_VALUE) break;
+        error=GetLastError();
+        if (error!=ERROR_PIPE_BUSY || GetTickCount64()>=deadline) {
+            CloseServiceHandle(svc); return error;
+        }
+        WaitNamedPipeW(PIPE_NAME,100);
+    }
     /* Only trust a verified service instance for CPU attribution. */
     BOOL ok=QueryServiceStatusEx(svc,SC_STATUS_PROCESS_INFO,(BYTE *)&state,sizeof(state),&bytes) &&
             GetNamedPipeServerProcessId(pipe,&server) && state.dwProcessId==server;

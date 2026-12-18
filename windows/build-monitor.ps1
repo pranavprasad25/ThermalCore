@@ -23,6 +23,7 @@ try {
     Copy-Item (Join-Path $build 'modules/IntelMSR.bin') $build
     Copy-Item (Join-Path $build 'modules/AMDFamily17.bin') $build
     Copy-Item (Join-Path $PSScriptRoot '../LICENSE') (Join-Path $package 'ThermalCore-LICENSE.txt')
+    Copy-Item -LiteralPath 'THIRD-PARTY.txt' -Destination $package
     $packHeader = (Get-Content -LiteralPath 'pack.h' -Raw).Trim()
     if ($packHeader -notmatch '(?m)^#define THERMALCORE_PACK ([1-9][0-9]*)\r?$' -or [int]$Matches[1] -gt 65535) {
         throw 'Invalid pack number.'
@@ -34,9 +35,15 @@ try {
     Set-Content -LiteralPath (Join-Path $package 'Pack.txt') -Value $packNumber -Encoding ascii
     Copy-Item (Join-Path $build 'modules/COPYING') (Join-Path $package 'PawnIO-Modules-LICENSE.txt')
     Invoke-WebRequest -UseBasicParsing -Uri 'https://codeload.github.com/namazso/PawnIO.Modules/zip/refs/tags/0.2.12' -OutFile (Join-Path $package 'PawnIO-Modules-source.zip')
-    & wix build package.wxs -arch x64 -d "Bin=$build" -d "ProductVersion=$productVersion" -intermediateFolder $build -pdbtype none -o (Join-Path $package 'ThermalCore.msi')
+    if ((Get-FileHash -LiteralPath (Join-Path $package 'PawnIO-Modules-source.zip')).Hash -ne '7ef5858098c1ff117319037401662182c3cc16d17cac900ede5370ed62fb64c6') {
+        throw 'PawnIO module source checksum mismatch.'
+    }
+    & wix build package.wxs -arch x64 -d "Bin=$build" -d "Notices=$package" -d "ProductVersion=$productVersion" -intermediateFolder $build -pdbtype none -o (Join-Path $package 'ThermalCore.msi')
     if ($LASTEXITCODE) { throw 'MSI packaging failed.' }
-    Copy-Item -LiteralPath 'Setup.cmd' -Destination $package
+    $digest = (Get-FileHash -LiteralPath (Join-Path $package 'ThermalCore.msi')).Hash
+    $setup = (Get-Content -Raw -LiteralPath 'Setup.cmd').Replace('@MSI_SHA256@',$digest)
+    if (!$setup.Contains("TC_EXPECTED_SHA256=$digest")) { throw 'Missing MSI verification step.' }
+    Set-Content -LiteralPath (Join-Path $package 'Setup.cmd') -Value $setup -Encoding ascii -NoNewline
     Copy-Item -LiteralPath 'monitor-readme.txt' -Destination (Join-Path $package 'Read me.txt')
     Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $outputRoot 'ThermalCore-Windows.zip')
 } finally {
