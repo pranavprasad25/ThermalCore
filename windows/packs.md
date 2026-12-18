@@ -7,3 +7,5 @@ Each pack is a complete installer. Local builds require Windows x64, PowerShell,
 3. After at least three further packs, run `python windows/packs.py version X.Y.Z` to group them under a named version. The last cumulative installer in that group contains all its updates. Commit and push the updated catalog and Pages index, then publish that installer as a GitHub Release for the named version. Individual packs are distributed on Pages.
 
 The last three named versions appear at the bottom of the site. Older downloads retain their original filenames and checksums.
+
+Before pushing the download, run `python -B windows/packs.py verify`. It checks the catalog against every published ZIP, checks the feed and current download, and verifies the current installer digest and notices. Run the Windows monitor workflow against the source before distributing its artifact. The build fills in the MSI digest in Setup.cmd, so a checkout's template cannot install an arbitrary MSI. Keep the public source link and module archive hash current when changing modules.

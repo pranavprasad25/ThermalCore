@@ -29,6 +29,12 @@
       "number": 6,
       "file": "thermalcore-pack-6.zip",
       "sha256": "6184ddc6ff01feb78a083556616f43c79fc05b20186779538b7120eaa62dfa50"
+    },
+    {
+      "number": 7,
+      "file": "thermalcore-pack-7.zip",
+      "sha256": "d531f4a48d1737e3af95654b30fb6c717e0af976cfb9231107aad9a5321e1c30",
+      "installer_version": "3.1.1"
     }
   ],
   "versions": [

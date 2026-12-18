@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Security, privacy and licenses · ThermalCore</title>
+  <link rel="icon" href="monitor/thermalcore.ico">
+  <link rel="stylesheet" href="monitor/site.css">
+</head>
+<body>
+<header class="mast wrap">
+  <a class="wordmark" href="./"><img src="monitor/thermalcore.ico" width="37" height="37" alt="">ThermalCore</a>
+  <nav aria-label="Main navigation"><a href="./">Download</a><a href="#licenses">Licenses</a></nav>
+</header>
+<main class="wrap trust">
+  <p class="eyebrow">Windows x64 · Pack 7</p>
+  <h1>Security and privacy</h1>
+  <p>ThermalCore processes CPU measurements and thread activity on your PC. The tray starts at sign-in. You choose when to begin monitoring and can stop it from the panel.</p>
+  <h2>Before you install</h2>
+  <ol>
+    <li>Download the ZIP from the <a href="./">project page</a>. Open <b>Verify this download</b> and compare its SHA-256 with the file on your PC. Pack 7 also matches the artifact from the <a href="https://github.com/pranavprasad25/ThermalCore/actions/runs/50356309122">Windows build and upgrade test</a>. A matching hash checks the file against the published copy. It cannot establish the publisher’s identity.</li>
+    <li>ThermalCore’s MSI and executables are <b>unsigned</b>. Setup checks the MSI against the digest stored in the setup script. If a check fails, discard the files. Keep Windows security protections enabled.</li>
+    <li>Installation needs administrator access for the Windows service and, if missing, the separate PawnIO driver. Setup checks the driver installer’s SHA-256 and Windows signature before requesting elevation.</li>
+  </ol>
+  <h2>What stays on your PC</h2>
+  <p>The monitor uses CPU temperatures, load, clock speeds and short Windows scheduling traces. It may display local thread and process IDs to confirm a handoff. The app does not upload these readings or save a history of your work.</p>
+  <p>The sensor service runs with system privileges. Interactive local users and administrators can request readings independently of the tray. Remote connections are rejected. The service checks account and session ownership for thread selection and verification. The tray leaves scheduling to Windows when a required reading is missing.</p>
+  <p>Closing the panel leaves the monitor running. Choose <b>Stop monitoring</b> to end the tray session. The service exits after a minute without requests. Uninstalling ThermalCore removes the service and sign-in entry. PawnIO stays installed separately because other apps may use it.</p>
+  <h2>When your PC connects</h2>
+  <p>First-time setup can download <a href="https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0">PawnIO from GitHub</a>. Selecting <b>Check for updates</b> requests a pack number from GitHub Pages. The app does not install updates automatically.</p>
+  <p>This site uses no analytics scripts, advertising or tracking cookies. GitHub hosts the pages and downloads and receives ordinary request information, including IP addresses. See <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub Pages data collection</a> and the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy statement</a>.</p>
+  <h2 id="licenses">Licenses and source</h2>
+  <p>ThermalCore is distributed under the <a href="LICENSE.txt">MIT license</a>. Keep the copyright and permission notice with copies. The software is provided without warranty. Temperature readings and placement depend on your hardware. Keep firmware thermal protection enabled.</p>
+  <p>Pack 7 includes unmodified IntelMSR and AMDFamily17 modules from <a href="https://github.com/namazso/PawnIO.Modules/tree/0.2.12">PawnIO.Modules 0.2.12</a>, licensed under <a href="https://github.com/namazso/PawnIO.Modules/blob/0.2.12/COPYING">LGPL 2.1 or later</a>. The ZIP includes their license and matching source. Keep these files together when redistributing. The separate <a href="https://github.com/namazso/PawnIO">PawnIO driver</a> has its own terms.</p>
+  <h2>Report a vulnerability</h2>
+  <p><a href="https://github.com/pranavprasad25/ThermalCore/security/advisories/new">Send a private report on GitHub</a> with the affected pack, Windows version and steps to reproduce the issue. Leave out passwords, personal files and unrelated process names.</p>
+</main>
+<footer class="wrap"><a href="./">Back to ThermalCore</a><a href="https://github.com/pranavprasad25/ThermalCore/blob/main/SECURITY.md">Security policy</a><a href="https://github.com/pranavprasad25/ThermalCore">Source on GitHub ↗</a></footer>
+</body></html>

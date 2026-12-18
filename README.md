@@ -1,6 +1,6 @@
 # ThermalCore for Windows
 
-**[Download ThermalCore 3.1.0 for Windows x64](https://pranavprasad25.github.io/ThermalCore/)**
+**[Download ThermalCore for Windows x64](https://pranavprasad25.github.io/ThermalCore/)** · [Verify the download and review permissions](https://pranavprasad25.github.io/ThermalCore/security.html)
 
 ThermalCore is an open-source Windows x64 tray app for watching CPU temperature, load and clock speed during sustained work. Click the tray logo to start a session. The panel lists physical cores and their Windows performance classes. You can close it during a build or render and reopen it to see the last confirmed handoff.
 
@@ -26,9 +26,17 @@ Windows supplies load and clock estimates per physical core. Supported Raptor La
 
 ## How a thread moves
 
-ThermalCore watches for seven seconds of uninterrupted heat and load. With individual core sensors, a core above 85 °C needs at least 45% load. Above 80 °C an early trigger requires 70% load (45% with SMT) and a clock at least 20% faster than the receiver. The receiver must be below 80 °C, at least 6 °C cooler, at most 40% loaded and at least 25 percentage points less busy.
+Starting in Pack 7, ThermalCore tracks each busy core independently. It needs at least three readings before it considers moving a thread. The timer runs while the core stays busy and above 80 °C. The current reading determines which rule applies.
 
-With a CPU-wide temperature, ThermalCore waits for a reading above 85 °C and at least 70% load on a physical core. It looks for a receiver in the same last-level cache and performance class using the same receiver load limits. The CPU-wide sensor cannot identify which core is cooler.
+| Current reading | Time under heat and load | Source requirements |
+| --- | --- | --- |
+| Core above 85 °C | 2 seconds | At least 45% load |
+| Core above 80 °C through 85 °C | 3 seconds | At least 70% load (45% with SMT) and either a 10 °C temperature difference or a clock at least 20% faster than the receiver |
+| CPU-wide temperature above 85 °C | 7 seconds | At least 70% load on the source core |
+
+The receiving core must be in the same performance class, at most 40% loaded and at least 25 percentage points less busy. With individual core sensors, it must also be below 80 °C and at least 6 °C cooler.
+
+With a CPU-wide temperature, ThermalCore also requires the cores to share a last-level cache. The CPU-wide sensor cannot identify which core is cooler.
 
 The scheduler skips a receiving core if any of its hardware threads exceeds 60% load. When two hardware threads share an eligible core, it prefers the less busy one. It also skips the foreground window thread, threads above normal priority and real-time processes.
 
@@ -38,6 +46,10 @@ A short Windows scheduler trace identifies a busy application thread. ThermalCor
 
 Developers compiling large projects, people rendering on laptops and hardware testers can see whether a sustained job keeps a few cores busy while others have capacity. The panel also shows when Windows placed a thread on the requested CPU. Changes in temperature and job time depend on the processor, its cooling and the workload.
 
+## Security and licenses
+
+Read the [security and privacy guide](SECURITY.md) or [report a vulnerability privately](https://github.com/pranavprasad25/ThermalCore/security/advisories/new). ThermalCore uses the [MIT license](LICENSE). The [sensor modules and separate driver](windows/THIRD-PARTY.txt) have their own terms.
+
 ## Source and builds
 
-The [Windows source](windows/) includes the tray app, sensor service, WiX installer and handoff tests. The [packaging guide](windows/packs.md) covers building a pack and publishing a grouped release. ThermalCore uses the [MIT license](LICENSE). The setup ZIP includes the separately licensed PawnIO sensor modules, their license and their source.
+The [Windows source](windows/) includes the tray app, sensor service, WiX installer and handoff tests. The [packaging guide](windows/packs.md) covers building a pack and publishing a grouped release.

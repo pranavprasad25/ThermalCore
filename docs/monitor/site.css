@@ -84,3 +84,16 @@ footer { padding-block: 24px; color: var(--muted); font-size: 13px; }
 .archive p { color: var(--muted); line-height: 1.6; }
 .archive ul { list-style: none; padding: 0; }
 .archive li { padding-block: 12px; border-bottom: 1px solid var(--rule); }
+.intro { min-width: 0; }
+.verify { margin-top: 18px; font-size: 14px; }
+.verify pre, .digest { display: block; padding: 12px; background: #e6ebdf; border-radius: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.trust { max-width: 760px; padding-block: clamp(36px,6vw,76px); }
+.trust h1 { font-size: clamp(38px,5vw,62px); }
+.trust h2 { margin: 36px 0 10px; font: 500 30px/1.2 Georgia,serif; letter-spacing: -.03em; }
+.trust p, .trust li { line-height: 1.65; color: #36473d; }
+.trust li { margin: 8px 0; }
+footer.wrap { gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--rule); }
+@media (max-width: 480px) {
+  .mast { flex-wrap: wrap; gap: 10px; padding-block: 14px; }
+  nav { gap: 16px; }
+}

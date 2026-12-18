@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f6f6ef">
   <meta name="description" content="Download ThermalCore for Windows. Install the background thermal scheduler and follow automatic handoffs in the Windows tray.">
@@ -12,7 +14,7 @@
 <body>
 <header class="mast wrap">
   <a class="wordmark" href="./" aria-label="ThermalCore home"><img src="monitor/thermalcore.ico" width="37" height="37" alt="">ThermalCore</a>
-  <nav aria-label="Main navigation"><a href="#guide">Setup guide</a><a href="#model">What is ThermalCore?</a></nav>
+  <nav aria-label="Main navigation"><a href="#guide">Setup guide</a><a href="security.html">Security &amp; privacy</a></nav>
 </header>
 <main>
   <section class="hero wrap" aria-labelledby="title">
@@ -21,21 +23,22 @@
       <h1 id="title">CPU temperatures<br><em>and thread placement.</em></h1>
       <p class="lede">Track temperature, load and clock speed during a build or render. On supported 13th and 14th Gen Intel CPUs, the panel distinguishes P-cores and E-cores. On Ryzen, it pairs the CPU control temperature with per-core load and clock readings.</p>
       <!-- current-pack -->
-<a class="primary" href="packs/thermalcore-pack-6.zip">Download ThermalCore 3.1.0</a>
-<p class="filemeta">Windows x64 · Pack 6 · <a href="packs/catalog.json">SHA-256 checksums</a> · <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/v3.1.0">Version 3.1.0 release notes</a></p>
+<a class="primary" href="packs/thermalcore-pack-7.zip">Download ThermalCore · Pack 7</a>
+<p class="filemeta">Windows x64 · Installer 3.1.1 · <a href="packs/catalog.json">SHA-256 checksums</a></p>
+<details class="verify"><summary>Verify this download</summary><p>Before extracting the ZIP, open PowerShell in your download folder and run</p><pre><code>Get-FileHash .\thermalcore-pack-7.zip -Algorithm SHA256</code></pre><p>The result must match this SHA-256 value. If it differs, discard the file.</p><code class="digest">d531f4a48d1737e3af95654b30fb6c717e0af976cfb9231107aad9a5321e1c30</code><p><a href="security.html">Installer trust, privacy and licenses</a></p></details>
 <!-- /current-pack -->
     </div>
     <article class="scope" id="model" aria-labelledby="scope-title">
       <div class="scope-top"><span class="scope-brand">THERMALCORE</span><span>SCHEDULING POLICY</span></div>
       <div class="scope-inner">
         <p class="eyebrow">How it works</p><h2 id="scope-title">What is ThermalCore?</h2>
-        <p class="model-copy">After you approve monitoring, Windows supplies CPU topology and performance counters. ThermalCore’s service reads digital temperature sensors through a signed driver. If heat and load persist for seven seconds, a short Windows scheduler trace identifies a busy thread on an eligible core. Windows keeps control of thread scheduling.</p>
+        <p class="model-copy">ThermalCore combines Windows load and clock readings with temperatures from a signed sensor driver. When a busy core stays hot, a short Windows trace identifies a thread that could run on a cooler core. Windows decides whether to move it.</p>
         <div class="readouts">
           <div class="source"><small>Standard trigger</small><strong>85<sup> °C</sup></strong></div>
           <span class="direction" aria-hidden="true">→</span>
           <div class="dest"><small>Minimum difference</small><strong>6<sup> °C</sup></strong></div>
         </div>
-        <p class="model-copy policy">With individual core sensors, above 85 °C the source needs at least 45% load. Above 80 °C it needs 70% load (45% on SMT cores) and a clock 20% faster than the receiver. The same-class receiver must be below 80 °C, at most 40% loaded and at least 25 load points lighter. With a CPU-wide reading above 85 °C, ThermalCore requires 70% source load and a less busy receiver sharing the same last-level cache and performance class. The panel records a move once Windows observes the thread there.</p>
+        <p class="model-copy policy">Pack 7 checks a busy core after two seconds above 85 °C, or after three seconds above 80 °C with an additional temperature or clock advantage. A receiving core must be in the same performance class, below 80 °C and at most 40% busy. CPU-wide sensors use a separate seven-second rule.</p>
       </div>
     </article>
   </section>
@@ -46,7 +49,8 @@
       <article><span class="step">Setup</span><h3>Enable CPU sensors</h3><p>Run <code>Setup.cmd</code>. On first installation, approve the download of the signed PawnIO driver and the Windows installer. Setup installs both sensor modules. The first driver download requires internet access and Windows administrator approval.</p></article>
       <article><span class="step">Monitor</span><h3>Click the ThermalCore logo</h3><p>Choose <b>Yes</b> to start reading temperature, load and frequency. Closing the panel keeps monitoring active. <b>Stop monitoring</b> ends the session. The next start asks again.</p></article>
     </div>
-    <details open><summary>What changed in 3.1.0?</summary><p>The monitor reuses Intel sensor calibration between polls and shows readings before a handoff check begins. If a core has two hardware threads, the scheduler checks how busy each one is. It skips the core if either exceeds 60% load and leaves the foreground window thread with Windows.</p></details>
+    <details open><summary>What changed in Pack 7?</summary><p>The scheduler checks all eligible hot cores in one trace, then reads the sensors again before requesting a move. It leaves work in place if no suitable core is available. Setup now checks the MSI before installation. The sensor service restricts local access and update checks reject redirects. <a href="security.html">Review the security changes and licenses</a>.</p></details>
+    <details><summary>When can a thread move?</summary><p>ThermalCore requires at least three readings. Above 85 °C a core needs at least 45% load. Above 80 °C through 85 °C it needs 70% load (45% with SMT) and a 10 °C gap or a clock at least 20% faster than the receiver. The receiver must be at least 25 load points lighter. It skips cores with a hardware thread above 60% load. With a CPU-wide reading above 85 °C, the source must be at least 70% busy and share a last-level cache and class with the receiver. Only a second trace can confirm a placement.</p></details>
     <details><summary>When is this useful?</summary><p>Long builds, rendering and other CPU-heavy jobs can leave one physical core hot while another in the same class has spare capacity. The panel lets you inspect that imbalance, see whether Windows accepted a placement request, and watch both cores afterward. Changes in temperature and job time depend on your workload.</p></details>
     <details><summary>What if a reading is unavailable?</summary><p>Intel systems can report individual core temperatures or a CPU package reading. Supported Ryzen Zen families 17h–1Ah report one control temperature (Tctl) for the CPU. Tctl can include a model-specific offset. Windows supplies load and frequency counters independently. A dash marks an unavailable measurement. Automatic placement pauses when a required reading is missing.</p></details>
     <details><summary>How do updates work?</summary><p>Click <b>Check for updates</b> at the bottom of the panel. It shows <b>New update available</b> when a newer pack is published. Download the latest ZIP here, quit the tray app and run <code>Setup.cmd</code> from the extracted folder. Each pack contains the full installer.</p></details>
@@ -55,7 +59,7 @@
   </div></section>
   <section class="wrap archive" aria-labelledby="archive-title">
     <h2 id="archive-title">Last three released versions</h2>
-    <p>Archived installers preserve the requirements of their original builds. The newest grouped release includes all changes through its last pack.</p>
+    <p>For current fixes use the download at the top. These older builds keep their original requirements. See the <a href="LICENSE.txt">MIT license</a> and <a href="security.html#licenses">third-party notices</a> before redistributing.</p>
     <!-- version-archive -->
 <ul>
 <li><a href="packs/thermalcore-pack-6.zip">ThermalCore 3.1.0 · Windows x64 ZIP</a></li>
@@ -65,5 +69,5 @@
 <!-- /version-archive -->
   </section>
 </main>
-<footer class="wrap"><b>ThermalCore</b><a href="https://github.com/pranavprasad25/ThermalCore">Source on GitHub ↗</a></footer>
+<footer class="wrap"><b>ThermalCore</b><a href="security.html">Security, privacy &amp; licenses</a><a href="https://github.com/pranavprasad25/ThermalCore/security/advisories/new">Report privately</a><a href="https://github.com/pranavprasad25/ThermalCore">Source on GitHub ↗</a></footer>
 </body></html>
