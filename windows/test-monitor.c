@@ -219,7 +219,13 @@ int main(int argc,char **argv) {
             hot=sustained_heat(&history,&s,GetTickCount64());
         }
     }
-    update_placement(&placement,NULL,GetTickCount64());
+    if (placement.confirmed) {
+        PROCESSOR_NUMBER original=placement.previous,restored;
+        update_placement(&placement,NULL,GetTickCount64());
+        assert(!placement.thread);
+        assert(GetThreadIdealProcessorEx(child.hThread,&restored));
+        assert(restored.Group==original.Group && restored.Number==original.Number);
+    }
     wprintf(L"%ls (expected CPU %d -> %d; worker TID %lu)\n",msg,from,to,child.dwThreadId);
     wchar_t id[50]; swprintf(id,50,L"thread %lu (",child.dwThreadId);
     BOOL ok=source==s.lane[from].core && destination==s.lane[to].core && wcsstr(msg,id);

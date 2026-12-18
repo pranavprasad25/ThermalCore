@@ -13,10 +13,14 @@ for consent. Check for updates compares the installed pack with the public site.
 ThermalCore supports one x64 CPU socket and one Windows processor
 group (up to 64 logical CPUs). Setup installs both CPU sensor modules.
 Intel digital sensors can supply per-core readings or a package temperature.
+On supported 13th and 14th Gen Intel chips the panel labels P-cores and
+E-cores using hardware identification. Windows supplies the fallback classes.
 Supported AMD Ryzen Zen CPUs report one CPU control temperature (Tctl).
 Windows supplies per-core load and clock estimates. A dash marks missing data.
 
 Placement requires sustained heat and a lighter receiver of the same class.
+The scheduler checks both threads of an SMT core and skips busy siblings.
+It avoids the foreground window thread and threads above normal priority.
 With a CPU-wide sensor the source must reach 70% load and both cores must
 share a last-level cache. ThermalCore confirms the thread on the receiver
 before reporting a handoff. The service exits after a minute without requests.

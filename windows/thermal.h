@@ -89,5 +89,6 @@ int cooler_allowed(const Sample *s, int from, DWORD_PTR mask);
 int cooler_lane(const Sample *s, int from);
 BOOL trace_installed(void);
 DWORD sample_switches(uint64_t hot, HANDLE quit, Candidate *winner, DWORD watch, int destination, BOOL *observed);
-void schedule_hotspot(const Sample *s, HeatHistory *history, Placement *placement, uint64_t hot, HANDLE quit,
+/* Updates the caller’s sample on recheck. FALSE means sensor validity was lost. */
+BOOL schedule_hotspot(Sample *s, HeatHistory *history, Placement *placement, uint64_t hot, HANDLE quit,
                       wchar_t *message, size_t capacity, int *source, int *destination);

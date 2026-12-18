@@ -18,9 +18,25 @@ jobs:
         run: |
           $root = "$env:RUNNER_TEMP/thermalcore-monitor"
           $msi = (Get-Item -LiteralPath "$root/ThermalCore/ThermalCore.msi").FullName
+          $previous = 'docs/packs/thermalcore-pack-3.zip'
+          if ((Get-FileHash $previous).Hash -ne 'c571d4da916f9c626780c3dfa2dd9a74a0da7d9308fa8f7de190799452691560') {
+            throw 'Unexpected prior installer'
+          }
+          Expand-Archive -LiteralPath $previous -DestinationPath "$root/prior"
+          $install = Start-Process msiexec.exe -ArgumentList "/i `"$root/prior/ThermalCore.msi`" /qn /norestart" -Wait -PassThru
+          if ($install.ExitCode) { throw "Baseline install returned $($install.ExitCode)" }
           & "$root/ThermalCore/Setup.cmd" /quiet
           if ($LASTEXITCODE) { throw "Pack setup returned $LASTEXITCODE" }
           try {
+            $version = (Get-Content -Raw "$root/ThermalCore/Version.txt").Trim()
+            $installed = @(Get-ItemProperty 'HKLM:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*' |
+                           Where-Object DisplayName -eq 'ThermalCore')
+            if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $version) { throw 'MSI upgrade failed.' }
+            foreach ($binary in 'ThermalCore.exe','ThermalCoreTrace.exe') {
+              $resource = (Get-Item "$env:ProgramFiles/ThermalCore/$binary").VersionInfo
+              if ($resource.ProductVersion -ne $version) { throw "Incorrect installed version of $binary" }
+            }
+            Write-Output "Verified upgrade from 3.0.0 to $version"
             if (!(Get-Service PawnIO)) { throw 'Setup did not install the driver.' }
             foreach ($module in 'IntelMSR.bin','AMDFamily17.bin') {
               if (!(Test-Path -LiteralPath "$env:ProgramFiles/ThermalCore/$module")) { throw "Missing sensor module $module" }

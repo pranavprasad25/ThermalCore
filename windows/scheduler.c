@@ -39,9 +39,9 @@ void update_placement(Placement *p,const Sample *s,ULONGLONG now) {
     p->last_sample=now;
 }
 
-void schedule_hotspot(const Sample *s, HeatHistory *history,Placement *placement,uint64_t hot,HANDLE quit,
+BOOL schedule_hotspot(Sample *s, HeatHistory *history,Placement *placement,uint64_t hot,HANDLE quit,
                       wchar_t *message,size_t capacity,int *source,int *destination) {
-    if (placement->active || !hot) return;
+    if (placement->active || !hot) return TRUE;
     Candidate best={0};
     BOOL seen=FALSE;
     FILETIME capture_start;
@@ -49,20 +49,20 @@ void schedule_hotspot(const Sample *s, HeatHistory *history,Placement *placement
     DWORD error=sample_switches(hot,quit,&best,0,-1,&seen);
     if (error) {
         swprintf(message,capacity,L"Scheduler trace unavailable (Windows %lu). Run the ZIP setup.",error);
-        return;
+        return TRUE;
     }
     swprintf(message,capacity,L"Hot core detected. Waiting for eligible app activity.");
     if (!best.thread || best.source<0 || best.source>=LANES ||
-        !(hot & (UINT64_C(1)<<best.source)) || WaitForSingleObject(quit,0)!=WAIT_TIMEOUT) return;
+        !(hot & (UINT64_C(1)<<best.source)) || WaitForSingleObject(quit,0)!=WAIT_TIMEOUT) return TRUE;
     HANDLE thread=OpenThread(THREAD_QUERY_INFORMATION|THREAD_SET_INFORMATION,FALSE,best.thread);
-    if (!thread) return;
+    if (!thread) return TRUE;
     DWORD pid=GetProcessIdOfThread(thread), session, ours;
     HANDLE process=NULL;
     FILETIME created,exited,kernel,user;
     GROUP_AFFINITY affinity;
     ULONG selected,defaults;
     DWORD_PTR process_mask,system_mask;
-    Sample fresh;
+    BOOL valid=TRUE;
     if (pid==GetCurrentProcessId() || !ProcessIdToSessionId(pid,&session) ||
         !ProcessIdToSessionId(GetCurrentProcessId(),&ours) || session!=ours) goto done;
     process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
@@ -72,15 +72,22 @@ void schedule_hotspot(const Sample *s, HeatHistory *history,Placement *placement
         !GetThreadSelectedCpuSets(thread,NULL,0,&selected) || selected ||
         !GetProcessDefaultCpuSets(process,NULL,0,&defaults) || defaults) goto done;
     if (!(affinity.Mask & process_mask & ((DWORD_PTR)1<<best.source))) goto done;
-    BOOL valid=read_sample(&fresh,message,capacity);
-    uint64_t ready=sustained_heat(history,valid ? &fresh : NULL,GetTickCount64());
-    if (!valid) goto done;
-    if (!(ready & (UINT64_C(1)<<best.source)) || !same_lane(s->lane[best.source],fresh.lane[best.source])) {
+    /* The tray publishes this recheck instead of republishing the old frame. */
+    Lane observed=s->lane[best.source];
+    valid=read_sample(s,message,capacity);
+    uint64_t ready=sustained_heat(history,valid ? s : NULL,GetTickCount64());
+    if (!valid || WaitForSingleObject(quit,0)!=WAIT_TIMEOUT) goto done;
+    if (!(ready & (UINT64_C(1)<<best.source)) || !same_lane(observed,s->lane[best.source])) {
         swprintf(message,capacity,L"Source no longer meets the sustained heat rule.");
         goto done;
     }
-    int target=cooler_allowed(&fresh,best.source,affinity.Mask & process_mask);
-    if ((fresh.package_c>0)!=(s->package_c>0)) goto done;
+    HWND foreground=GetForegroundWindow();
+    if ((foreground && GetWindowThreadProcessId(foreground,NULL)==best.thread) ||
+        GetThreadPriority(thread)>THREAD_PRIORITY_NORMAL || GetPriorityClass(process)==REALTIME_PRIORITY_CLASS) {
+        swprintf(message,capacity,L"Leaving an interactive or high-priority thread with Windows.");
+        goto done;
+    }
+    int target=cooler_allowed(s,best.source,affinity.Mask & process_mask);
     if (target<0) {
         swprintf(message,capacity,L"No eligible same-class receiver within this thread's allowed CPUs.");
         goto done;
@@ -90,12 +97,12 @@ void schedule_hotspot(const Sample *s, HeatHistory *history,Placement *placement
     PROCESSOR_NUMBER requested={0,(BYTE)target,0}, previous,current;
     if (!SetThreadIdealProcessorEx(thread,&requested,&previous)) goto done;
     *placement=(Placement){.active=TRUE,.from=best.source,.to=target,.previous=previous,
-        .source=fresh.lane[best.source],.target=fresh.lane[target],.requested=GetTickCount64(),
-        .package_mode=fresh.package_c>0,.source_c=fresh.temp[fresh.lane[best.source].core],.target_c=fresh.temp[fresh.lane[target].core]};
+        .source=s->lane[best.source],.target=s->lane[target],.requested=GetTickCount64(),
+        .package_mode=s->package_c>0,.source_c=s->temp[s->lane[best.source].core],.target_c=s->temp[s->lane[target].core]};
     error=sample_switches(0,quit,NULL,best.thread,target,&seen);
     if (!error && seen) {
-        *source=fresh.lane[best.source].core; *destination=fresh.lane[target].core;
-        swprintf(message,capacity,L"Observed thread %lu (PID %lu): CPU %d to CPU %d",best.thread,pid,best.source,target);
+        *source=s->lane[best.source].core; *destination=s->lane[target].core;
+        swprintf(message,capacity,L"Observed thread %lu (PID %lu): core %d to core %d",best.thread,pid,*source,*destination);
         placement->confirmed=TRUE; placement->thread=thread; thread=NULL;
     } else {
         if (GetThreadIdealProcessorEx(thread,&current) && current.Group==0 && current.Number==target)
@@ -106,4 +113,5 @@ void schedule_hotspot(const Sample *s, HeatHistory *history,Placement *placement
 done:
     if (process) CloseHandle(process);
     if (thread) CloseHandle(thread);
+    return valid;
 }

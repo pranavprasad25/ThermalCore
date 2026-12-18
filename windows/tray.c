@@ -39,6 +39,21 @@ typedef struct {
     float mhz[LANES], watts;
 } SensorFrame;
 
+static void publish_frame(HWND window,SensorFrame *frame,const View *next,ULONGLONG now) {
+    if (frame) {
+        InterlockedIncrement(&frame->sequence);
+        frame->cores=next->valid ? (DWORD)next->sample.cores : 0;
+        frame->time_ms=now;
+        memcpy(frame->temp,next->sample.temp,sizeof(frame->temp));
+        memcpy(frame->load,next->sample.load,sizeof(frame->load));
+        memcpy(frame->mhz,next->sample.mhz,sizeof(frame->mhz));
+        frame->watts=next->sample.watts;
+        InterlockedIncrement(&frame->sequence);
+    }
+    EnterCriticalSection(&lock); live=*next; LeaveCriticalSection(&lock);
+    if (IsWindowVisible(window)) PostMessageW(window,REFRESH,0,0);
+}
+
 static DWORD WINAPI monitor(void *arg) {
     HWND window=arg;
     HANDLE map=CreateFileMappingW(INVALID_HANDLE_VALUE,NULL,PAGE_READWRITE,0,sizeof(SensorFrame),L"Local\\\\ThermalCore.Telemetry.1");
@@ -49,8 +64,9 @@ static DWORD WINAPI monitor(void *arg) {
     HeatHistory history={0};
     Placement placement={0};
     ULONGLONG retry=0, next_alert=0, check_service=0;
-    BOOL alerted=FALSE;
+    BOOL alerted=FALSE, first=TRUE;
     while (WaitForSingleObject(quit,0)==WAIT_TIMEOUT) {
+        ULONGLONG started=GetTickCount64();
         next.valid=read_sample(&next.sample,next.status,180);
         ULONGLONG now=GetTickCount64();
         if (now>=check_service) {
@@ -76,7 +92,10 @@ static DWORD WINAPI monitor(void *arg) {
                          a,placement.source_c,next.sample.temp[a],b,placement.target_c,next.sample.temp[b]);
             } else if (eligible && now>=retry) {
                 int from=-1,to=-1;
-                schedule_hotspot(&next.sample,&history,&placement,eligible,quit,next.status,180,&from,&to);
+                wcscpy(next.status,L"Checking which application thread is active on the hot core.");
+                publish_frame(window,frame,&next,now);
+                next.valid=schedule_hotspot(&next.sample,&history,&placement,eligible,quit,next.status,180,&from,&to);
+                now=history.last;
                 retry=GetTickCount64()+(placement.active ? RETRY_MS : RECHECK_MS);
                 if (from>=0) {
                     SYSTEMTIME t; GetLocalTime(&t);
@@ -89,19 +108,13 @@ static DWORD WINAPI monitor(void *arg) {
             else if (!ready && next.sample.package_c>0) wcscpy(next.status,L"Monitoring CPU temperature and per-core load and clock.");
             else if (!ready) wcscpy(next.status,L"Monitoring core temperatures, load and clock speeds.");
         }
-        if (frame) {
-            InterlockedIncrement(&frame->sequence);
-            frame->cores=next.valid ? (DWORD)next.sample.cores : 0;
-            frame->time_ms=now;
-            memcpy(frame->temp,next.sample.temp,sizeof(frame->temp));
-            memcpy(frame->load,next.sample.load,sizeof(frame->load));
-            memcpy(frame->mhz,next.sample.mhz,sizeof(frame->mhz));
-            frame->watts=next.sample.watts;
-            InterlockedIncrement(&frame->sequence);
-        }
-        EnterCriticalSection(&lock); live=next; LeaveCriticalSection(&lock);
-        if (IsWindowVisible(window)) PostMessageW(window,REFRESH,0,0);
-        if (WaitForSingleObject(quit,history.tracking || placement.thread ? HOT_SAMPLE_MS : SAMPLE_MS)!=WAIT_TIMEOUT) break;
+        publish_frame(window,frame,&next,now);
+        DWORD interval=history.tracking || placement.thread ? HOT_SAMPLE_MS : SAMPLE_MS;
+        ULONGLONG elapsed=GetTickCount64()-started;
+        DWORD remaining=elapsed<interval ? interval-(DWORD)elapsed : 0;
+        if (first && next.sample.cores) remaining=550;
+        first=FALSE;
+        if (WaitForSingleObject(quit,remaining)!=WAIT_TIMEOUT) break;
     }
     update_placement(&placement,NULL,GetTickCount64());
     if (frame) {
@@ -136,6 +149,9 @@ static void layout(HWND w,BOOL show) {
     int rows=(cores+cols-1)/cols;
     int width=min(area.right-area.left-16,max(390,cols*285));
     int height=min(area.bottom-area.top-16,241+rows*23+package_height);
+    RECT current;
+    if (!show && GetWindowRect(w,&current) && current.right-current.left==width &&
+        current.bottom-current.top==height) return;
     SetWindowPos(w,HWND_TOPMOST,area.right-width-8,area.top+8,width,height,SWP_NOACTIVATE|(show?SWP_SHOWWINDOW:0));
     if (show) SetForegroundWindow(w);
 }
@@ -147,8 +163,13 @@ static void line(HDC dc,int x,int y,int right,int height,const wchar_t *text,COL
 
 static void paint(HWND w) {
     PAINTSTRUCT ps;
-    HDC dc=BeginPaint(w,&ps);
+    HDC screen=BeginPaint(w,&ps);
     RECT r; GetClientRect(w,&r);
+    HDC buffer=CreateCompatibleDC(screen);
+    HBITMAP bitmap=buffer ? CreateCompatibleBitmap(screen,r.right,r.bottom) : NULL;
+    HGDIOBJ old_bitmap=bitmap ? SelectObject(buffer,bitmap) : NULL;
+    HDC dc=old_bitmap ? buffer : screen;
+    FillRect(dc,&r,paper);
     EnterCriticalSection(&lock); View v=live; LeaveCriticalSection(&lock);
     SetBkMode(dc,TRANSPARENT);
     HGDIOBJ old=SelectObject(dc,heading);
@@ -199,7 +220,14 @@ static void paint(HWND w) {
         placement_status=L"Package heat and same-cache load balancing enabled";
     else if (v.broker) placement_status=v.valid ? L"Automatic placement enabled" : L"Automatic placement paused while readings are unavailable.";
     line(dc,12,125+package_height+rows*23,r.right-10,34,worker ? placement_status : L"Monitoring is off.",RGB(65,85,69),DT_WORDBREAK);
-    SelectObject(dc,old); EndPaint(w,&ps);
+    SelectObject(dc,old);
+    if (old_bitmap) {
+        BitBlt(screen,0,0,r.right,r.bottom,buffer,0,0,SRCCOPY);
+        SelectObject(buffer,old_bitmap);
+    }
+    if (bitmap) DeleteObject(bitmap);
+    if (buffer) DeleteDC(buffer);
+    EndPaint(w,&ps);
 }
 
 static void toggle_monitor(HWND w) {
@@ -264,16 +292,12 @@ static LRESULT CALLBACK dispatch(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             EnableWindow(update_button,TRUE);
         }
         if (wp==1) tray(w,NIM_ADD);
-        if (wp==2) {
-            KillTimer(w,2);
-            /* One trim after hiding. Frequently sampled pages then stay resident. */
-            if (!IsWindowVisible(w)) SetProcessWorkingSetSize(GetCurrentProcess(),(SIZE_T)-1,(SIZE_T)-1);
-        }
         return 0;
     case SHOW_PANEL: open_panel(w); return 0;
     case REFRESH:
         if (IsWindowVisible(w)) { layout(w,FALSE); InvalidateRect(w,NULL,TRUE); }
         return 0;
+    case WM_ERASEBKGND: return 1;
     case WM_PAINT: paint(w); return 0;
     case HEAT_ALERT: {
         NOTIFYICONDATAW alert=icon;
@@ -286,7 +310,6 @@ static LRESULT CALLBACK dispatch(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_CLOSE:
         ShowWindow(w,SW_HIDE);
         DeleteObject(font); DeleteObject(heading); font=heading=NULL;
-        SetTimer(w,2,8000,NULL);
         return 0;
     case TRAY_EVENT:
         if (LOWORD(lp)==NIN_SELECT || LOWORD(lp)==NIN_KEYSELECT) open_panel(w);
@@ -323,14 +346,14 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE prev,LPSTR cmd,int display) {
     WNDCLASSW wc={0}; wc.hInstance=instance; wc.lpszClassName=class_name; wc.lpfnWndProc=dispatch;
     wc.hbrBackground=paper; wc.hCursor=LoadCursor(NULL,IDC_ARROW); wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));
     if (!RegisterClassW(&wc)) return 1;
-    HWND w=CreateWindowExW(WS_EX_TOOLWINDOW,class_name,L"ThermalCore",WS_CAPTION|WS_SYSMENU|WS_POPUP,
+    HWND w=CreateWindowExW(WS_EX_TOOLWINDOW,class_name,L"ThermalCore",WS_CAPTION|WS_SYSMENU|WS_POPUP|WS_CLIPCHILDREN,
                             0,0,390,250,NULL,NULL,instance,NULL);
     if (!w) return 1;
     taskbar_created=RegisterWindowMessageW(L"TaskbarCreated");
     icon.cbSize=sizeof(icon); icon.hWnd=w; icon.uID=1; icon.hIcon=wc.hIcon;
     icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP|NIF_SHOWTIP; icon.uCallbackMessage=TRAY_EVENT;
     wcscpy(icon.szTip,L"ThermalCore | Background CPU monitor"); tray(w,NIM_ADD);
-    SetTimer(w,2,8000,NULL);
+    KillTimer(w,2);
     toggle_button=CreateWindowW(L"BUTTON",L"Start monitoring",WS_CHILD|WS_VISIBLE|WS_TABSTOP,
         0,0,0,0,w,(HMENU)TOGGLE,instance,NULL);
     update_button=CreateWindowW(L"BUTTON",L"Check for updates",WS_CHILD|WS_VISIBLE|WS_TABSTOP,

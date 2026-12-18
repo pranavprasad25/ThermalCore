@@ -89,7 +89,7 @@ static DWORD capture(const Request *request, HANDLE quit, Reply *reply,HANDLE cl
     HANDLE reader=NULL;
     if (c.reader==INVALID_PROCESSTRACE_HANDLE) error=GetLastError();
     else if (!(reader=CreateThread(NULL,0,consume,&c,0,NULL))) error=GetLastError();
-    else if (WaitForSingleObject(quit,1250)==WAIT_OBJECT_0) error=ERROR_CANCELLED;
+    else if (WaitForSingleObject(quit,900)==WAIT_OBJECT_0) error=ERROR_CANCELLED;
     DWORD stopped=ControlTraceW(session,NULL,p,EVENT_TRACE_CONTROL_STOP);
     if (stopped!=ERROR_SUCCESS && c.reader!=INVALID_PROCESSTRACE_HANDLE) CloseTrace(c.reader);
     if (reader) {
@@ -108,10 +108,10 @@ static DWORD capture(const Request *request, HANDLE quit, Reply *reply,HANDLE cl
         QueryPerformanceFrequency(&freq);
         for (int i=0;i<LANES;i++) for (int j=0;j<32;j++) {
             Usage u=c.usage[i][j];
+            if (u.ticks<=(ULONGLONG)freq.QuadPart/8 || u.ticks<=winner->duration) continue;
             LastRun *last=recent_thread(&c,u.tid);
             if (!u.tid || !last || last->tid!=u.tid || last->cpu!=(unsigned)i) continue;
-            if (u.ticks>(ULONGLONG)freq.QuadPart/8 && u.ticks>winner->duration &&
-                belongs_to_client(u.tid,client,client_session))
+            if (belongs_to_client(u.tid,client,client_session))
                 *winner=(Candidate){u.tid,i,c.target[i],u.ticks};
         }
     }
