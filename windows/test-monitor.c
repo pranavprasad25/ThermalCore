@@ -29,15 +29,59 @@ BOOL read_sample(Sample *s,wchar_t *status,size_t capacity) {
     return read_windows_sample(s,status,capacity);
 }
 
+/* Vary physical layout and SMT independently of the reported Windows tier.
+   Some firmware exposes only a single efficiency class. */
+static void intel_layout(int performance,int efficient,int threads_per_p) {
+    Sample s={0};
+    s.cores=performance+efficient;
+    int cpu=0;
+    for (int core=0;core<s.cores;core++) {
+        BOOL p=core<performance;
+        for (int thread=0;thread<(p ? threads_per_p : 1);thread++) {
+            s.lane[cpu]=(Lane){100+cpu,core,0,TRUE,TRUE,0,p ? INTEL_P_CORE : INTEL_E_CORE};
+            cpu++;
+        }
+        s.temp[core]=p ? 70 : 55;
+        s.load[core]=15;
+    }
+    s.temp[0]=91; s.load[0]=75;
+    int receiver=threads_per_p;
+    assert(cooler_lane(&s,0)==receiver);
+    if (threads_per_p==2) {
+        s.lane_load[receiver]=50;
+        assert(cooler_lane(&s,0)==receiver+1);
+        s.peak_load[1]=61;
+        assert(cooler_lane(&s,0)==receiver*2);
+        assert(cooler_allowed(&s,0,(DWORD_PTR)1<<receiver)<0);
+    }
+    if (efficient>=2) {
+        int e=performance*threads_per_p;
+        s.temp[performance]=92; s.load[performance]=80;
+        assert(cooler_lane(&s,e)==e+1);
+        assert(cooler_allowed(&s,e,1)<0);
+        assert(cooler_allowed(&s,0,(DWORD_PTR)1<<(e+1))<0);
+        s.lane[e+1].kind=CORE_UNKNOWN;
+        assert(cooler_allowed(&s,e,(DWORD_PTR)1<<(e+1))<0);
+    }
+}
+
 static void policy_test(void) {
+    assert(raptor_lake(0xb06a2) && raptor_lake(0xb0671) && raptor_lake(0xb06f5));
+    assert(!raptor_lake(0x906ea) && !raptor_lake(0xb0f71));
+    intel_layout(4,0,2);
+    intel_layout(6,4,2);
+    intel_layout(6,8,2);
+    intel_layout(8,12,2);
+    intel_layout(8,16,2);
+    intel_layout(8,16,1);
     assert(ryzen_control_temperature(600u<<21)==75.0f);
     assert(ryzen_control_temperature((992u<<21)|(1u<<19))==75.0f);
     assert(ryzen_control_temperature((992u<<21)|0x30000)==75.0f);
     assert(!ryzen_control_temperature(0) && !ryzen_control_temperature(UINT32_MAX));
     Sample s={0}; s.cores=4;
-    s.lane[0]=(Lane){1,0,0,TRUE,TRUE,0}; s.lane[1]=(Lane){2,0,0,TRUE,TRUE,0};
-    s.lane[2]=(Lane){3,1,0,TRUE,TRUE,0}; s.lane[3]=(Lane){4,2,1,TRUE,TRUE,0};
-    s.lane[4]=(Lane){5,3,2,TRUE,TRUE,0};
+    s.lane[0]=(Lane){1,0,0,TRUE,TRUE,0,CORE_UNKNOWN}; s.lane[1]=(Lane){2,0,0,TRUE,TRUE,0,CORE_UNKNOWN};
+    s.lane[2]=(Lane){3,1,0,TRUE,TRUE,0,CORE_UNKNOWN}; s.lane[3]=(Lane){4,2,1,TRUE,TRUE,0,CORE_UNKNOWN};
+    s.lane[4]=(Lane){5,3,2,TRUE,TRUE,0,CORE_UNKNOWN};
     s.temp[0]=92; s.temp[1]=68; s.temp[2]=50; s.temp[3]=99;
     s.load[0]=65; s.load[3]=90;
     assert(cooler_lane(&s,0)==2 && cooler_lane(&s,4)<0);

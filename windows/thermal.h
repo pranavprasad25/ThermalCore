@@ -27,6 +27,7 @@ static inline float ryzen_control_temperature(uint32_t raw) {
 #define EARLY_LOAD 70
 #define SMT_EARLY_LOAD 45
 #define DEST_LOAD 40
+#define SMT_BUSY_LOAD 60
 #define LOAD_GAP 25
 #define SAMPLE_MS 2000
 #define HOT_SAMPLE_MS 1000
@@ -34,16 +35,24 @@ static inline float ryzen_control_temperature(uint32_t raw) {
 #define MAX_SAMPLE_GAP_MS 3500
 #define RETRY_MS 30000
 #define RECHECK_MS 15000
+enum { CORE_UNKNOWN=0, INTEL_E_CORE=0x20, INTEL_P_CORE=0x40 };
+
+static inline BOOL raptor_lake(unsigned signature) {
+    unsigned model=((signature>>12)&0xf0)|((signature>>4)&15);
+    return ((signature>>8)&15)==6 && (model==0xba || model==0xb7 || model==0xbf);
+}
+
 typedef struct {
     ULONG set_id;
     BYTE core, tier;
     BOOL present, available;
-    BYTE cache;
+    BYTE cache, kind;
 } Lane;
 typedef struct {
     Lane lane[LANES];
     float temp[LANES];
     DWORD load[LANES];
+    BYTE lane_load[LANES], peak_load[LANES];
     float mhz[LANES], watts, package_c;
     BOOL amd_package;
     int cores;

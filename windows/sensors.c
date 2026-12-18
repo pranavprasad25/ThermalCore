@@ -28,7 +28,7 @@ BOOL read_topology(Sample *s) {
             int cpu = r->CpuSet.LogicalProcessorIndex, core = r->CpuSet.CoreIndex;
             if (s->lane[cpu].present) { valid = FALSE; break; }
             s->lane[cpu] = (Lane){r->CpuSet.Id, (BYTE)core, r->CpuSet.EfficiencyClass, TRUE,
-                                  !r->CpuSet.Parked && !r->CpuSet.Allocated, r->CpuSet.LastLevelCacheIndex};
+                                  !r->CpuSet.Parked && !r->CpuSet.Allocated, r->CpuSet.LastLevelCacheIndex,CORE_UNKNOWN};
         }
         i += r->Size;
     }
@@ -56,10 +56,12 @@ static int excluded_tier(const Sample *s) {
 }
 
 BOOL same_lane(Lane a,Lane b) {
-    return a.present && b.present && a.set_id==b.set_id && a.core==b.core && a.tier==b.tier && a.cache==b.cache;
+    return a.present && b.present && a.set_id==b.set_id && a.core==b.core && a.tier==b.tier && a.cache==b.cache && a.kind==b.kind;
 }
 
 static BOOL has_headroom(const Sample *s,int src,int dst) {
+    /* A quiet SMT sibling can conceal a busy logical processor in the mean. */
+    if (s->peak_load[dst]>SMT_BUSY_LOAD) return FALSE;
     if (s->package_c>0)
         return s->load[dst]<=DEST_LOAD && s->load[src]>=s->load[dst]+LOAD_GAP;
     return s->temp[dst]>0 && s->temp[dst]<DEST_LIMIT_C && s->temp[src]-s->temp[dst]>=GAP_C &&
@@ -83,7 +85,7 @@ static BOOL source_under_pressure(const Sample *s,Lane source) {
     /* Time the source independently of whether the prospective receiver stays unparked. */
     for (int i=0;i<LANES;i++) {
         Lane peer=s->lane[i];
-        if (peer.present && peer.tier==source.tier && peer.core!=c && s->mhz[peer.core]>0 &&
+        if (peer.present && peer.tier==source.tier && peer.kind==source.kind && peer.core!=c && s->mhz[peer.core]>0 &&
             s->mhz[c]>=1.2f*s->mhz[peer.core]) return TRUE;
     }
     return FALSE;
@@ -121,11 +123,15 @@ int cooler_allowed(const Sample *s, int from, DWORD_PTR mask) {
     for (int i=0;i<LANES;i++) {
         Lane d=s->lane[i];
         if (!(mask & ((DWORD_PTR)1<<i)) || !d.present || !d.available || d.core==src.core || d.tier!=src.tier) continue;
-        if (s->package_c>0 && src.cache!=d.cache) continue;
+        if (src.kind!=d.kind || (s->package_c>0 && src.cache!=d.cache)) continue;
         if (!has_headroom(s,src.core,d.core) ||
             (s->package_c<=0 && s->temp[src.core]<=HOT_C && (s->mhz[d.core]<=0 || s->mhz[src.core]<1.2f*s->mhz[d.core]))) continue;
         /* Ten extra load points cost one degree of margin among eligible receivers. */
         int prev=best<0 ? d.core : s->lane[best].core;
+        if (best>=0 && d.core==prev) {
+            if (s->lane_load[i]<s->lane_load[best]) best=i;
+            continue;
+        }
         if (best<0 || (s->package_c>0 ? s->load[d.core]<s->load[prev] :
             s->temp[d.core]+0.1f*s->load[d.core]<s->temp[prev]+0.1f*s->load[prev])) best=i;
     }

@@ -1,8 +1,8 @@
 #pragma once
 #include "thermal.h"
 #define BROKER_NAME L"ThermalCoreTrace"
-#define PIPE_NAME L"\\\\.\\pipe\\ThermalCore.CpuTrace.3"
-typedef struct { float celsius[LANES], mhz[LANES], watts, package_c; BOOL amd_package; } Temperatures;
+#define PIPE_NAME L"\\\\.\\pipe\\ThermalCore.CpuTrace.5"
+typedef struct { float celsius[LANES], mhz[LANES], watts, package_c; BOOL amd_package; BYTE kind[LANES]; } Temperatures;
 DWORD read_temperatures(Temperatures *t);
 DWORD request_temperatures(Temperatures *t, HANDLE quit);
 typedef struct { BOOL sensors; uint64_t hot; DWORD watch; int destination; } Request;

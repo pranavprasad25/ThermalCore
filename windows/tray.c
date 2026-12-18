@@ -168,16 +168,18 @@ static void paint(HWND w) {
     }
     int lowest=256, highest=-1;
     BOOL intermediate=FALSE;
-    BYTE tier[LANES]={0};
+    BYTE tier[LANES]={0},kind[LANES]={0};
     for (int i=0;i<LANES;i++) if (v.sample.lane[i].present) {
         Lane lane=v.sample.lane[i];
         lowest=min(lowest,lane.tier); highest=max(highest,lane.tier);
         tier[lane.core]=lane.tier;
+        kind[lane.core]=lane.kind;
     }
     for (int i=0;i<v.sample.cores;i++) if (tier[i]>lowest && tier[i]<highest) intermediate=TRUE;
     for (int i=0;i<v.sample.cores;i++) {
         wchar_t value[64];
-        const wchar_t *label=highest==lowest ? L"Uniform" : tier[i]==lowest ? L"Normal" :
+        const wchar_t *label=kind[i]==INTEL_P_CORE ? L"P-core" : kind[i]==INTEL_E_CORE ? L"E-core" :
+            highest==lowest ? L"Uniform" : tier[i]==lowest ? L"Normal" :
             intermediate && tier[i]==highest ? L"Ultra" : L"Performance";
         wchar_t temp[16]=L"— °C", load[16]=L"— %", clock[20]=L"— GHz";
         if (v.sample.temp[i]>0) swprintf(temp,16,L"%.1f °C",v.sample.temp[i]);

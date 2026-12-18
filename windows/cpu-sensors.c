@@ -10,10 +10,11 @@ typedef HRESULT (WINAPI *Execute)(HANDLE,const char *,const ULONG64 *,SIZE_T,ULO
 static HMODULE library;
 static HANDLE sensor;
 static Execute execute;
-static BOOL amd, ratio_clock, package_dts;
+static BOOL amd, ratio_clock, package_dts, core_types;
 static struct {
     Lane lane;
     int tj;
+    BYTE kind;
 } intel_core[LANES];
 static DWORD energy_scale;
 static ULONGLONG calibration_time;
@@ -27,8 +28,8 @@ static DWORD open_sensor(void) {
     if (intel) {
         int max_leaf=info[0];
         __cpuid(info,1);
-        unsigned model=((info[0]>>12)&0xf0)|((info[0]>>4)&15);
-        ratio_clock=((info[0]>>8)&15)==6 && (model==0xba || model==0xb7 || model==0xbf);
+        ratio_clock=raptor_lake((unsigned)info[0]);
+        core_types=ratio_clock && max_leaf>=0x1a;
         if (max_leaf>=6) {
             __cpuid(info,6);
             package_dts=(info[0] & (1<<6))!=0;
@@ -131,6 +132,12 @@ DWORD read_temperatures(Temperatures *t) {
             if (!read_register(0x1a2,&target)) continue;
             int tj=(int)((target>>16)&255);
             if (tj<60 || tj>125) continue;
+            if (core_types) {
+                int native[4];
+                __cpuidex(native,0x1a,0);
+                BYTE kind=(unsigned)native[0]>>24;
+                intel_core[core].kind=kind==INTEL_P_CORE || kind==INTEL_E_CORE ? kind : CORE_UNKNOWN;
+            }
             intel_core[core].tj=tj;
             intel_core[core].lane=lane;
         }
@@ -149,6 +156,7 @@ DWORD read_temperatures(Temperatures *t) {
     }
     for (int i=0;i<LANES;i++) if (topology.lane[i].present) {
         int core=topology.lane[i].core;
+        if (degrees[core]>0) cached.kind[i]=intel_core[core].kind;
         cached.celsius[i]=degrees[core];
         cached.mhz[i]=clocks[core];
     }

@@ -68,7 +68,13 @@ BOOL read_sample(Sample *s,wchar_t *status,size_t capacity) {
     for (int i=0;i<LANES;i++) if (s->lane[i].present) {
         int c=s->lane[i].core; expected[c]++;
         double load=counters ? utilization[i] : -1;
-        if (load>=0 && load<=100) { sum[c]+=load; seen[c]++; }
+        s->lane[i].kind=temperatures.kind[i];
+        if (load>=0 && load<=100) {
+            sum[c]+=load;
+            seen[c]++;
+            s->lane_load[i]=(BYTE)(load+0.5);
+            if (s->lane_load[i]>s->peak_load[c]) s->peak_load[c]=s->lane_load[i];
+        }
         if (temperatures.celsius[i]>0) s->temp[c]=temperatures.celsius[i];
         double clock=temperatures.mhz[i];
         if (clock<=0 && counters) clock=frequency[i];
