@@ -4,105 +4,92 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const enable = $('#enable-motion');
   const toggle = $('#motion-toggle');
-  function setMotion(still) {
-    document.body.classList.toggle('still', still);
-    enable.hidden = !still;
+  const still = () => document.body.classList.contains('still');
+  function setMotion(off) {
+    document.body.classList.toggle('still', off);
+    enable.hidden = !off;
     toggle.hidden = false;
-    toggle.textContent = still ? 'Enable motion' : 'Reduce motion';
+    toggle.textContent = off ? 'Enable motion' : 'Reduce motion';
     document.dispatchEvent(new Event('motionchange'));
   }
   reduced.addEventListener('change', () => setMotion(reduced.matches));
-  toggle.addEventListener('click', () => setMotion(!document.body.classList.contains('still')));
+  toggle.addEventListener('click', () => setMotion(!still()));
   enable.addEventListener('click', () => {
     setMotion(false);
-    $('#gravity').focus({preventScroll:true});
+    $('.tools a').focus({preventScroll:true});
   });
   setMotion(reduced.matches);
 
-  const assembly = $('.assembly');
-  const wipe = $('.wipe');
-  const range = $('.wipe input');
-  const explode = $('#explode');
+  // A foreground reflection and a slower background plane follow real movement.
+  // Keep text links, focus targets and the native pointer in their usual positions.
+  const hero = $('.hero');
+  const light = $('.reflection');
+  const cards = document.querySelectorAll('.steps article');
+  let cursorFrame = 0, x = 0, y = 0;
+
+  function illuminate() {
+    cursorFrame = 0;
+    light.style.transform = 'translate3d('+x+'px,'+y+'px,0)';
+    light.classList.add('on');
+    const dx = 2*x/innerWidth-1, dy = 2*y/innerHeight-1;
+    if (hero.getBoundingClientRect().bottom > 0) {
+      hero.style.setProperty('--px', dx.toFixed(3));
+      hero.style.setProperty('--py', dy.toFixed(3));
+    }
+    for (const card of cards) {
+      if (!card.matches(':hover')) continue;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--cx', (x-r.left)+'px');
+      card.style.setProperty('--cy', (y-r.top)+'px');
+    }
+  }
+  function reset() {
+    cancelAnimationFrame(cursorFrame);
+    cursorFrame = 0;
+    light.classList.remove('on');
+    hero.style.removeProperty('--px');
+    hero.style.removeProperty('--py');
+  }
+  addEventListener('pointermove', e => {
+    if (still() || e.pointerType==='touch') return;
+    x=e.clientX;
+    y=e.clientY;
+    if (!cursorFrame) cursorFrame=requestAnimationFrame(illuminate);
+  },{passive:true});
+  document.documentElement.addEventListener('pointerleave',reset);
+  document.addEventListener('motionchange', reset);
+  addEventListener('blur',reset);
+
   const steps = $('.steps');
   const bend = $('#bend feDisplacementMap');
   const trace = $('.trace');
   const play = $('#play');
-  let manual = false, progress = 0, spread = 0, target = 0;
   let lastScroll = scrollY, lastTime = 0, raf = 0;
   let warp = 0, velocity = 0;
-
-  function reveal() {
-    $('#reveal rect').setAttribute('width', range.value * 6);
-    assembly.style.setProperty('--split', range.value + '%');
-    range.setAttribute('aria-valuetext', range.value + '% revealed');
-  }
-  range.addEventListener('input', reveal);
-  wipe.hidden = false;
-  reveal();
-
-  // Scroll apart on entry and reassemble on exit. Manual control wins until exit.
-  function updateTarget() {
-    const box = assembly.getBoundingClientRect();
-    const travel = (innerHeight - box.top) / (innerHeight + box.height);
-    if (travel < 0 || travel > 1) manual = false;
-    if (!manual) {
-      const phase = Math.min(1, Math.max(0, (Math.min(travel, 1-travel) - .14) / .30));
-      target = document.body.classList.contains('still') ? 0 : phase * phase * (3 - 2 * phase);
-    }
-    const open = target > .5;
-    if (explode.getAttribute('aria-pressed') !== String(open)) {
-      explode.textContent = open ? 'Reassemble' : 'Separate layers';
-      explode.setAttribute('aria-pressed', String(open));
-    }
-  }
   function animate(now) {
-    raf = 0;
-    const dt = Math.min(2, (now - lastTime) / 16.67 || 1);
-    lastTime = now;
-    spread += (target - spread) * (document.body.classList.contains('still') ? 1 : 1 - .81 ** dt);
-    if (Math.abs(target - spread) < .001) spread = target;
-    if (progress !== spread) {
-      progress = spread;
-      assembly.style.setProperty('--spread', (spread * 97).toFixed(2) + 'px');
-    }
-    velocity = (velocity - warp * .105 * dt) * .75 ** dt;
-    warp += velocity * dt;
-    if (document.body.classList.contains('still') || Math.abs(warp) + Math.abs(velocity) < .06) {
-      velocity = warp = 0;
+    raf=0;
+    const dt=Math.min(2,(now-lastTime)/16.67 || 1);
+    lastTime=now;
+    velocity=(velocity-warp*.105*dt)*.75**dt;
+    warp+=velocity*dt;
+    if (still() || Math.abs(warp)+Math.abs(velocity)<.06) {
+      velocity=warp=0;
       steps.classList.remove('bending');
-    } else {
-      steps.classList.add('bending');
-      bend.setAttribute('scale', Math.min(.15, Math.max(-.15, warp / 240)));
+      return;
     }
-    if (spread !== target || warp || velocity) requestFrame();
+    steps.classList.add('bending');
+    bend.setAttribute('scale',Math.min(.15,Math.max(-.15,warp/240)));
+    raf=requestAnimationFrame(animate);
   }
-  function requestFrame() {
-    if (!raf) raf = requestAnimationFrame(animate);
-  }
-  function scrollMotion() {
-    const delta = scrollY - lastScroll;
-    lastScroll = scrollY;
-    if (!document.body.classList.contains('still') && delta) {
-      const rect = steps.getBoundingClientRect();
-      if (rect.top < innerHeight && rect.bottom > 0) {
-        velocity = Math.max(-15, Math.min(15, velocity + delta * .105));
-      }
-    }
-    updateTarget();
-    requestFrame();
-  }
-  explode.hidden = false;
-  explode.addEventListener('click', () => {
-    manual = true;
-    target = target > .5 ? 0 : 1;
-    updateTarget();
-    requestFrame();
-  });
-  addEventListener('scroll', scrollMotion, {passive:true});
-  addEventListener('resize', scrollMotion);
-  document.addEventListener('motionchange', scrollMotion);
-  new ResizeObserver(scrollMotion).observe(document.body);
-  scrollMotion();
+  addEventListener('scroll', () => {
+    const delta=scrollY-lastScroll;
+    lastScroll=scrollY;
+    if (!delta || still()) return;
+    const rect=steps.getBoundingClientRect();
+    if (rect.top>=innerHeight || rect.bottom<=0) return;
+    velocity=Math.max(-15,Math.min(15,velocity+delta*.105));
+    if (!raf) raf=requestAnimationFrame(animate);
+  },{passive:true});
 
   // The player uses a fixed example. No sample comes from the visitor's machine.
   play.hidden = false;
