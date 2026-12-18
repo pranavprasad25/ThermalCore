@@ -49,14 +49,14 @@
   function brushedMetal(c,w,h) {
     rect(c,0,0,w,h,gradient(c,0,0,w,h*.64,
       ['#85888b','#e9ebea','#bbbdbd','#d8d9d7','#9fa4a8','#c6c9c9','#f4f5f3']));
-    for (let i=0; i<9500; i++) {
+    for (let i=0; i<7500; i++) {
       rect(c,random()*w*1.3-w*.3,random()*h,random()*w*.48,.32,
         random()>.46 ? '#ffffff22' : '#1c1d2021');
     }
     const pixels = c.getImageData(0,0,w*3,h*3);
     const d = pixels.data;
     for (let i=0;i<d.length;i+=4) {
-      const n = 22*(random()-.5);
+      const n = 17*(random()-.5);
       d[i]+=n; d[i+1]+=n; d[i+2]+=n;
     }
     c.putImageData(pixels,0,0);
@@ -201,19 +201,20 @@
     }
     const scale = mix(1.06,.915,amount);
     const yaw = .51 + amount*.21 + tilt*.11;
-    const elevation = mix(.605,.362,amount) + tilt*.082;
+    const elevation = mix(.605,.318,amount) + tilt*.066;
     const a = scale*Math.cos(yaw), b = -scale*Math.sin(yaw);
     const u = -b*Math.sin(elevation), v = a*Math.sin(elevation);
     const depth = scale*Math.cos(elevation);
     const center = mix(320,309,amount);
-    const sub = 29+amount*126;
-    const die = 42+amount*256;
+    const sub = 29+amount*138;
+    const die = 42+amount*261;
     const lid = 56+amount*386;
     const y0 = center + (lid+30)*depth*.5;
     const point = (x,y,z) => [340+a*x+b*y, y0+u*x+v*y-z*depth];
     const size = canvas.width/680;
     ctx.setTransform(size,0,0,size,0,0);
     ctx.clearRect(0,0,680,668);
+    ctx.imageSmoothingQuality = 'medium';
 
     function plane(z) {
       ctx.transform(a,u,b,v,340,y0-z*depth);
@@ -350,7 +351,6 @@
     if (Math.abs(amount-target)<.001) amount=target;
     if (Math.abs(tilt-angle)<.002) tilt=angle;
     render(amount,tilt);
-    stage.classList.add('ready');
     dirty=false;
     if (amount!==target || tilt!==angle) frame=requestAnimationFrame(paint);
     else last=0;
@@ -413,7 +413,11 @@
     if (canvas.width===w && materials) return;
     canvas.width=w;
     canvas.height=Math.round(w*668/680);
-    invalidate();
+    // Resizing clears the bitmap. Repaint the current pose in this same task,
+    // including when the model hasn't entered the viewport yet.
+    render(amount,tilt);
+    stage.classList.add('ready');
+    dirty=amount!==target || tilt!==angle;
   }
   new ResizeObserver(resize).observe(stage);
   new IntersectionObserver(([entry]) => {

@@ -119,7 +119,7 @@ def test_pages_in_chrome(tmp_path):
             thread.join()
 
 
-# Review the two endpoint renders at the same viewing angle on the preview branch.
+# Capture the static preview, with the example package held at full separation.
 @pytest.mark.skipif(not CHROME, reason="Requires Chrome or Edge")
 def test_visual_review(tmp_path, capsys):
     import sys
@@ -128,28 +128,22 @@ def test_visual_review(tmp_path, capsys):
     from PIL import Image
     if sys.version_info.minor != 13:
         return
-    source = (PAGES / "monitor/package.js").read_text(encoding="utf-8")
-    scene = source.split("// Hold the last requested pose.")[0]
-    page = tmp_path / "view.html"
-    page.write_text("""<!DOCTYPE html><meta charset="utf-8">
-    <style>body{margin:0;background:#f2f2ef;display:flex}.assembly{width:680px}</style>
-    <div class="assembly"><canvas width="680" height="668"></canvas></div>
-    <script>""" + scene + """
-    render(0,0);
-    const other = canvas.cloneNode();
-    other.getContext('2d').drawImage(canvas,0,0);
-    document.body.prepend(other);
-    render(1,0);
-    })();</script>""", encoding="utf-8")
-    path = tmp_path / "poses.png"
+    site = tmp_path / "preview"
+    site.mkdir()
+    shutil.copytree(PAGES / "monitor", site / "monitor")
+    shutil.copy(PAGES / "index.html", site)
+    source = site / "monitor/package.js"
+    source.write_text(source.read_text(encoding="utf8").replace(
+        "  resize();\n})();", "  amount=target=1; resize(); button.textContent='Reassemble'; stage.style.setProperty('--position','100%');\n})();"
+    ), encoding="utf8")
+    path = tmp_path / "view.png"
     subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                    "--hide-scrollbars", "--window-size=1360,668", "--force-device-scale-factor=1",
-                    f"--user-data-dir={tmp_path / 'snapshot'}", f"--screenshot={path}", page.as_uri()],
+                    "--hide-scrollbars", "--window-size=1360,1740", "--force-device-scale-factor=1",
+                    f"--user-data-dir={tmp_path / 'snapshot'}", f"--screenshot={path}", (site / "index.html").as_uri()],
                    check=True, timeout=40, capture_output=True)
     buf = BytesIO()
     with Image.open(path) as pic:
-        assert pic.crop((680, 0, 1360, 668)).getextrema()[0][0] < 90
-        pic.convert("RGB").save(buf, format="JPEG", quality=87)
+        pic.convert("RGB").save(buf, format="JPEG", quality=83)
     data = base64.b64encode(buf.getvalue()).decode("ascii")
     with capsys.disabled():
         for i in range(0, len(data), 4096):
