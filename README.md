@@ -1,12 +1,18 @@
 # ThermalCore for Windows
 
-**[Download ThermalCore and open the setup guide](https://pranavprasad25.github.io/ThermalCore/)**
+**[Download ThermalCore 3.1.0 for Windows x64](https://pranavprasad25.github.io/ThermalCore/)**
 
 ThermalCore is an open-source Windows x64 tray app for watching CPU temperature, load and clock speed during sustained work. Click the tray logo to start a session. The panel lists physical cores and their Windows performance classes. You can close it during a build or render and reopen it to see the last confirmed handoff.
 
 ## Installation
 
-Extract the Windows ZIP and run **Setup.cmd**. On first installation, setup downloads and verifies the signed PawnIO driver and asks for Windows administrator approval. The MSI includes the AMD and Intel sensor modules. The app runs natively without Python or a separate monitoring utility. Use **Stop monitoring** to end a session and **Check for updates** to check for a newer pack.
+Quit the tray app if you are upgrading. Extract the Windows ZIP and run **Setup.cmd**. On first installation, setup downloads and verifies the signed PawnIO driver and asks for Windows administrator approval. The MSI includes the AMD and Intel sensor modules. The app runs natively without Python or a separate monitoring utility. Use **Stop monitoring** to end a session and **Check for updates** to check for a newer pack.
+
+## Intel 13th and 14th Gen
+
+A Core i5, i7 or i9 label alone cannot tell the scheduler how many performance and efficiency cores are enabled. ThermalCore reads the Windows processor map and checks the hardware core type on supported Raptor Lake processors. When the processor exposes that information, the panel labels each physical core **P-core** or **E-core**. A P-core with Hyper-Threading still occupies one row.
+
+Version 3.1.0 reuses stable sensor calibration between polls. Temperature, clock and load readings still update live. The panel shows the latest sample before a scheduler trace starts, then uses the new readings collected during the handoff check.
 
 ## What the readings mean
 
@@ -23,6 +29,8 @@ Windows supplies load and clock estimates per physical core. Supported Raptor La
 ThermalCore watches for seven seconds of uninterrupted heat and load. With individual core sensors, a core above 85 °C needs at least 45% load. Above 80 °C an early trigger requires 70% load (45% with SMT) and a clock at least 20% faster than the receiver. The receiver must be below 80 °C, at least 6 °C cooler, at most 40% loaded and at least 25 percentage points less busy.
 
 With a CPU-wide temperature, ThermalCore waits for a reading above 85 °C and at least 70% load on a physical core. It looks for a receiver in the same last-level cache and performance class using the same receiver load limits. The CPU-wide sensor cannot identify which core is cooler.
+
+The scheduler skips a receiving core if any of its hardware threads exceeds 60% load. When two hardware threads share an eligible core, it prefers the less busy one. It also skips the foreground window thread, threads above normal priority and real-time processes.
 
 A short Windows scheduler trace identifies a busy application thread. ThermalCore checks its allowed processors and takes a fresh sample before requesting a temporary ideal processor. Windows retains control of scheduling. The panel records a handoff once a second trace sees the thread on the destination. A cooldown and recovery check limit repeat moves. On CPUs reporting three or more performance classes, ThermalCore leaves the highest class alone.
 

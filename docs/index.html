@@ -19,10 +19,10 @@
     <div class="intro">
       <p class="eyebrow"><span class="indicator"></span>Windows x64 · Background scheduler</p>
       <h1 id="title">CPU temperatures<br><em>and thread placement.</em></h1>
-      <p class="lede">Watch CPU heat during a build or render. See load and clock speed for each physical core on Windows x64. ThermalCore reads Intel digital sensors or the CPU control temperature on supported AMD Ryzen processors. One tray logo opens the monitor and its controls.</p>
+      <p class="lede">Track temperature, load and clock speed during a build or render. On supported 13th and 14th Gen Intel CPUs, the panel distinguishes P-cores and E-cores. On Ryzen, it pairs the CPU control temperature with per-core load and clock readings.</p>
       <!-- current-pack -->
-<a class="primary" href="packs/thermalcore-pack-3.zip">Download Windows pack 3</a>
-<p class="filemeta">Full Windows x64 installer · <a href="packs/catalog.json">SHA-256 checksums</a> · <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/v3.0.0">Version 3.0.0 release notes</a></p>
+<a class="primary" href="packs/thermalcore-pack-6.zip">Download ThermalCore 3.1.0</a>
+<p class="filemeta">Windows x64 · Pack 6 · <a href="packs/catalog.json">SHA-256 checksums</a> · <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/v3.1.0">Version 3.1.0 release notes</a></p>
 <!-- /current-pack -->
     </div>
     <article class="scope" id="model" aria-labelledby="scope-title">
@@ -46,9 +46,10 @@
       <article><span class="step">Setup</span><h3>Enable CPU sensors</h3><p>Run <code>Setup.cmd</code>. On first installation, approve the download of the signed PawnIO driver and the Windows installer. Setup installs both sensor modules. The first driver download requires internet access and Windows administrator approval.</p></article>
       <article><span class="step">Monitor</span><h3>Click the ThermalCore logo</h3><p>Choose <b>Yes</b> to start reading temperature, load and frequency. Closing the panel keeps monitoring active. <b>Stop monitoring</b> ends the session. The next start asks again.</p></article>
     </div>
-    <details open><summary>When is this useful?</summary><p>Long builds, rendering and other CPU-heavy jobs can leave one physical core hot while another in the same class has spare capacity. The panel lets you inspect that imbalance, see whether Windows accepted a placement request, and watch both cores afterward. Changes in temperature and job time depend on your workload.</p></details>
+    <details open><summary>What changed in 3.1.0?</summary><p>The monitor reuses Intel sensor calibration between polls and shows readings before a handoff check begins. If a core has two hardware threads, the scheduler checks how busy each one is. It skips the core if either exceeds 60% load and leaves the foreground window thread with Windows.</p></details>
+    <details><summary>When is this useful?</summary><p>Long builds, rendering and other CPU-heavy jobs can leave one physical core hot while another in the same class has spare capacity. The panel lets you inspect that imbalance, see whether Windows accepted a placement request, and watch both cores afterward. Changes in temperature and job time depend on your workload.</p></details>
     <details><summary>What if a reading is unavailable?</summary><p>Intel systems can report individual core temperatures or a CPU package reading. Supported Ryzen Zen families 17h–1Ah report one control temperature (Tctl) for the CPU. Tctl can include a model-specific offset. Windows supplies load and frequency counters independently. A dash marks an unavailable measurement. Automatic placement pauses when a required reading is missing.</p></details>
-    <details><summary>How do updates work?</summary><p>Click <b>Check for updates</b> at the bottom of the panel. It shows <b>New update available</b> when a newer pack is published. Each pack contains the full installer. Three or more packs can be grouped into a named version.</p></details>
+    <details><summary>How do updates work?</summary><p>Click <b>Check for updates</b> at the bottom of the panel. It shows <b>New update available</b> when a newer pack is published. Download the latest ZIP here, quit the tray app and run <code>Setup.cmd</code> from the extracted folder. Each pack contains the full installer.</p></details>
     <details><summary>Which cores are eligible?</summary><p>This build supports one socket and one Windows processor group, up to 64 logical CPUs. The panel groups SMT siblings into physical cores. A performance-core thread can move to another performance core, and an efficiency-core thread to another efficiency core. On systems reporting three or more classes, ThermalCore leaves the highest tier alone.</p></details>
     <details><summary>How do I stop or uninstall ThermalCore?</summary><p>Right-click the tray icon and choose <b>Quit ThermalCore</b> to stop for this session. To remove the app, its sign-in entry and trace service, quit the tray app and uninstall ThermalCore from Windows Settings under <b>Apps → Installed apps</b>.</p></details>
   </div></section>
@@ -57,9 +58,9 @@
     <p>Archived installers preserve the requirements of their original builds. The newest grouped release includes all changes through its last pack.</p>
     <!-- version-archive -->
 <ul>
+<li><a href="packs/thermalcore-pack-6.zip">ThermalCore 3.1.0 · Windows x64 ZIP</a></li>
 <li><a href="packs/thermalcore-pack-3.zip">ThermalCore 3.0.0 · Windows x64 ZIP</a></li>
 <li><a href="packs/thermalcore-2.2.0.zip">ThermalCore 2.2.0 · Windows x64 ZIP</a></li>
-<li><a href="packs/thermalcore-2.1.1.zip">ThermalCore 2.1.1 · Windows x64 ZIP</a></li>
 </ul>
 <!-- /version-archive -->
   </section>

@@ -24,17 +24,19 @@ def render(catalog):
         for v in catalog["versions"][:3]
     )
     release = catalog["versions"][0]
+    label = f"Windows pack {number}"
     release_link = ""
     if release["through_pack"] == number:
         version = release["version"]
+        label = f"ThermalCore {version}"
         release_link = (
             f' · <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/v{version}">'
             f'Version {version} release notes</a>'
         )
     sections = {
         "current-pack": (
-            f'<a class="primary" href="packs/{latest["file"]}">Download Windows pack {number}</a>\n'
-            '<p class="filemeta">Full Windows x64 installer · <a href="packs/catalog.json">SHA-256 checksums</a>'
+            f'<a class="primary" href="packs/{latest["file"]}">Download {label}</a>\n'
+            f'<p class="filemeta">Windows x64 · Pack {number} · <a href="packs/catalog.json">SHA-256 checksums</a>'
             f'{release_link}</p>'
         ),
         "version-archive": f"<ul>\n{archive}\n</ul>",
@@ -53,18 +55,19 @@ def render(catalog):
     CATALOG.write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
 
 
-def add_pack(catalog, source):
-    header = (ROOT / "windows" / "pack.h").read_text(encoding="ascii")
-    number = int(re.search(r"^#define THERMALCORE_PACK (\d+)$", header, re.MULTILINE).group(1))
+def add_pack(catalog, source, number):
     last = catalog["packs"][-1]["number"] if catalog["packs"] else 0
     digest = checksum(source)
-    if last and number == last and digest == catalog["packs"][-1]["sha256"]:
-        return
+    if number <= last:
+        existing = next((p for p in catalog["packs"] if p["number"] == number), None)
+        if existing and existing["sha256"] == digest and checksum(PACKS / existing["file"]) == digest:
+            return
+        raise ValueError(f"Pack {number} does not match the published catalog")
     if number != last + 1 or number > 65535:
         raise ValueError(f"Set pack.h to the next pack number ({last + 1}) before building")
     with ZipFile(source) as zip_file:
         if zip_file.read("Pack.txt").decode("ascii").strip() != str(number):
-            raise ValueError("Pack.txt in the built ZIP must match pack.h")
+            raise ValueError("Pack.txt does not match the expected pack sequence")
         if not {"ThermalCore.msi", "Setup.cmd", "Read me.txt"}.issubset(zip_file.namelist()):
             raise ValueError("Use the setup ZIP with its installer files at the root")
         if zip_file.testzip():
@@ -89,6 +92,9 @@ def group_version(catalog, version):
     latest = pending[-1]
     if checksum(PACKS / latest["file"]) != latest["sha256"]:
         raise ValueError("Pack checksum mismatch")
+    with ZipFile(PACKS / latest["file"]) as installer:
+        if latest["number"] >= 4 and installer.read("Version.txt").decode("ascii").strip() != version:
+            raise ValueError("The grouped release must match the final installer version")
     catalog["versions"].insert(0, {
         "version": version, "file": latest["file"], "sha256": latest["sha256"],
         "from_pack": pending[0]["number"], "through_pack": latest["number"],
@@ -98,12 +104,16 @@ def group_version(catalog, version):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("pack").add_argument("zip", type=Path)
+    commands.add_parser("pack").add_argument("zip", nargs="+", type=Path)
     commands.add_parser("version").add_argument("number")
     args = parser.parse_args()
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     if args.command == "pack":
-        add_pack(catalog, args.zip)
+        header = (ROOT / "windows" / "pack.h").read_text(encoding="ascii")
+        latest = int(re.search(r"^#define THERMALCORE_PACK (\d+)$", header, re.MULTILINE).group(1))
+        first = latest - len(args.zip) + 1
+        for number, path in enumerate(args.zip, first):
+            add_pack(catalog, path, number)
     else:
         group_version(catalog, args.number)
     render(catalog)

@@ -14,9 +14,31 @@
       "number": 3,
       "file": "thermalcore-pack-3.zip",
       "sha256": "c571d4da916f9c626780c3dfa2dd9a74a0da7d9308fa8f7de190799452691560"
+    },
+    {
+      "number": 4,
+      "file": "thermalcore-pack-4.zip",
+      "sha256": "9f4890466e00a6186f9391152163e4882d4d8d51b48acc1141fac046ec29a2ef"
+    },
+    {
+      "number": 5,
+      "file": "thermalcore-pack-5.zip",
+      "sha256": "c3311179790d9d042ea4ab5ee574e759f188bc3a00178ec99357636153ef50d4"
+    },
+    {
+      "number": 6,
+      "file": "thermalcore-pack-6.zip",
+      "sha256": "6184ddc6ff01feb78a083556616f43c79fc05b20186779538b7120eaa62dfa50"
     }
   ],
   "versions": [
+    {
+      "version": "3.1.0",
+      "file": "thermalcore-pack-6.zip",
+      "sha256": "6184ddc6ff01feb78a083556616f43c79fc05b20186779538b7120eaa62dfa50",
+      "from_pack": 4,
+      "through_pack": 6
+    },
     {
       "version": "3.0.0",
       "file": "thermalcore-pack-3.zip",
