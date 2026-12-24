@@ -21,6 +21,48 @@
   });
   setMotion(reduced.matches);
 
+  // Compare the selected file in memory. Only the packaged release writes the expected digest.
+  const verify=$('.verify');
+  const expected=verify.querySelector('.digest').textContent.trim().toLowerCase();
+  if (window.crypto?.subtle && /^[a-f0-9]{64}$/.test(expected)) {
+    const manual=document.createElement('details');
+    manual.innerHTML='<summary>Compare with PowerShell</summary>';
+    manual.append(...Array.from(verify.children).slice(1,-1));
+    const panel=document.createElement('div');
+    panel.className='file-check';
+    panel.innerHTML='<p>Select the downloaded ZIP to compare its SHA-256 checksum here. The file stays on your device.</p>'+
+      '<label>Choose ZIP<input type="file" accept=".zip,application/zip" aria-label="Choose ZIP to verify"></label>'+
+      '<output role="status"></output>';
+    verify.querySelector('summary').after(panel,manual);
+    const picker=panel.querySelector('input');
+    const output=panel.querySelector('output');
+    const limit=32*1024*1024;
+    let request=0;
+    picker.addEventListener('change',async()=>{
+      const id=++request;
+      const file=picker.files[0];
+      delete panel.dataset.result;
+      output.textContent='';
+      if (!file) return;
+      if (file.size>limit) {
+        output.textContent='This file exceeds 32 MB. Use the PowerShell instructions below.';
+        return;
+      }
+      output.textContent='Checking '+file.name+'…';
+      try {
+        const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+        const hex=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+        if (id!==request) return;
+        const match=hex===expected;
+        panel.dataset.result=match?'match':'mismatch';
+        output.textContent=match?file.name+' matches the current ZIP.':
+          file.name+' differs from the current ZIP. Download the latest pack before installing.';
+      } catch {
+        if (id===request) output.textContent='Unable to read the file. Use the PowerShell instructions below.';
+      }
+    });
+  }
+
   // A foreground reflection and a slower background plane follow real movement.
   // Keep text links, focus targets and the native pointer in their usual positions.
   const hero = $('.hero');

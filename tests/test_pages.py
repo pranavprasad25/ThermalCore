@@ -78,6 +78,16 @@ frame.onload = async () => {
     const data = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
     assert(data.filter((v,i)=> i%4===3 && v>0).length > 35000, 'Blank canvas');
     assert(!$('#scatter').hidden, 'Scatter disabled');
+    assert(canvas.getAttribute('aria-valuenow')==='5' && $('.probe b').textContent==='88 °C','Hottest core');
+    $('#next-core').click();
+    assert(canvas.getAttribute('aria-valuenow')==='6' && $('.probe b').textContent==='80 °C','Core advance');
+    canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'End'}));
+    assert(canvas.getAttribute('aria-valuenow')==='15','Keyboard inspect');
+    $('#prev-core').click();
+    assert(canvas.getAttribute('aria-valuenow')==='14','Previous core');
+    canvas.dispatchEvent(new PointerEvent('pointermove',{clientX:canvas.getBoundingClientRect().left+canvas.clientWidth*.486,
+      clientY:canvas.getBoundingClientRect().top+canvas.clientHeight*.327,pointerType:'mouse'}));
+    assert(canvas.getAttribute('aria-valuenow')==='5', 'Inspect by coordinates');
     $('#scatter').click();
     assert($('.disturbed'), 'Scatter did not respond');
     const stage = $('.assembly');
@@ -150,10 +160,30 @@ frame.onload = async () => {
     assert($('#status').textContent.includes('Moved to CPU 4') && $('#first').textContent==='57.5 °C', 'Handoff');
     seek(6);
     assert($('#first').textContent==='50.5 °C' && $('#second').textContent==='59.5 °C', 'Sample');
+    $('#load').click();
+    assert($('#first').textContent==='27%' && $('#second').textContent==='49%', 'Switch measurement');
+    $('#handoff').click();
+    assert($('#first').textContent==='43%' && $('#second').textContent==='18%', 'Jump to move');
+    $('#temperature').click();
+    assert($('#elapsed').textContent==='5.51 s' && $('#first').textContent==='57.5 °C', 'Retain timestamp');
+    $('#rate').click();
+    assert($('#rate').textContent==='2×','Playback speed');
     seek(10);
     assert($('#elapsed').textContent==='11.02 s', 'Last reading');
     $('.samples summary').click();
     assert($('.samples').open && d.querySelectorAll('tbody tr').length===11,'Raw data');
+    const picker=$('.file-check input');
+    const fileTest=async file=>{
+      const transfer=new DataTransfer();
+      transfer.items.add(file);
+      picker.files=transfer.files;
+      picker.dispatchEvent(new Event('change'));
+      for(let n=0; n<50 && !$('.file-check').dataset.result; n++) await wait(20);
+      return $('.file-check').dataset.result;
+    };
+    assert(await fileTest(new File(['other bytes'],'pack.zip'))==='mismatch','Detect wrong archive');
+    const dataZip=await (await fetch($('.primary').getAttribute('href'))).blob();
+    assert(await fileTest(new File([dataZip],'download.zip'))==='match','Verify release');
     $('.more').click();
     assert($('#thresholds').open, 'Deep link');
     assert($('.primary').getAttribute('href').startsWith('packs/'), 'Download link');
@@ -170,6 +200,9 @@ def test_pages_in_chrome(tmp_path):
     site.mkdir()
     shutil.copytree(PAGES / "monitor", site / "monitor")
     shutil.copy(PAGES / "index.html", site)
+    (site / "packs").mkdir()
+    pack = re.search(r'class="primary" href="(packs/[^"]+)"', (PAGES / "index.html").read_text(encoding="utf8"))[1]
+    shutil.copy(PAGES / pack, site / pack)
     (site / "check.html").write_text(CHECK, encoding="utf-8")
     handler = partial(SimpleHTTPRequestHandler, directory=site)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -194,7 +227,7 @@ def test_replay_matches_recording():
     with trace.open(encoding="utf8", newline="") as stream:
         # Use the move event when two readings share a timestamp.
         samples = {row['elapsed_s']: row for row in csv.DictReader(stream)}
-    cols = ('elapsed_s', 'observed_cpu', 'channel_1_C', 'channel_2_C')
+    cols = ('elapsed_s', 'observed_cpu', 'channel_1_C', 'channel_2_C', 'channel_1_load_pct', 'channel_2_load_pct')
     expected = [[float(row[key]) for key in cols] for row in samples.values()]
     html = (PAGES / 'index.html').read_text(encoding="utf8")
     rows = html.split('<tbody>')[1].split('</tbody>')[0]
@@ -224,3 +257,81 @@ def test_release_refreshes_both_downloads(tmp_path, monkeypatch):
     html = (copies / 'index.html').read_text(encoding='utf8')
     assert html.count('class="primary" href="packs/next.zip"') == 2
     assert new['sha256'] in html
+
+
+@pytest.mark.skipif(not CHROME, reason="Requires Chrome or Edge")
+def test_check_screens(tmp_path, capsys):
+    import sys
+
+    site = tmp_path / "preview"
+    site.mkdir()
+    shutil.copytree(PAGES / "monitor", site / "monitor")
+    shutil.copy(PAGES / "index.html", site)
+    shutil.copy(PAGES / "security.html", site)
+    (site / "pack.html").write_text("""<!doctype html><body><img src="review.png">
+    <script>const img = document.querySelector('img');
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      const scale = Number(location.search.slice(1));
+      c.width = img.width*scale;
+      c.height = img.height*scale;
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      document.body.innerText = c.toDataURL('image/jpeg',img.width===1200 ? .84 : .78);
+    };</script></body>""", encoding="utf8")
+    (site / "review.html").write_text("""<!doctype html><style>
+    body {margin:0; background:#444}iframe {border:none;display:block} .phone {display:flex;gap:4px;}
+    </style><body>
+    <script>
+    const mobile = location.search.includes('mobile');
+    if(mobile) document.body.className='phone';
+    for(const id of ['hero','lab','model']) {
+      const frame=document.createElement('iframe');
+      frame.width=mobile?390:1320;
+      frame.height=mobile?1040:850;
+      frame.src='index.html';
+      frame.onload=()=>setTimeout(()=>{
+        const d=frame.contentDocument;
+        d.querySelector('#enable-motion').click();
+        d.activeElement.blur();
+        if(mobile && id==='lab') d.querySelector('#load').click();
+        const w=frame.contentWindow;
+        const target=d.querySelector(id==='footer'?'footer':id==='hero'?'.hero':id==='lab'?'#recording':'.drawing');
+        const top=target.getBoundingClientRect().top;
+        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*.90:top-78;
+        w.scrollTo({top:position,behavior:'instant'});
+        if(id==='footer'){
+          const mark=d.querySelector('.signature');
+          const r=mark.getBoundingClientRect();
+          mark.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width*.66,clientY:r.top+r.height/2}));
+        }
+      },240);
+      document.body.append(frame);
+    }
+    </script></body>""", encoding="utf8")
+    handler = partial(SimpleHTTPRequestHandler, directory=site)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        def snap(label, name, w, h, zoom):
+            path = tmp_path / (label+'.png')
+            subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
+                            "--hide-scrollbars", f"--window-size={w},{h}", "--force-device-scale-factor=1",
+                            "--virtual-time-budget=3200", f"--user-data-dir={tmp_path / 'snapshot'}",
+                            f"--screenshot={path}", f"http://127.0.0.1:{server.server_port}/{name}"],
+                           check=True, timeout=45, capture_output=True)
+            shutil.copy(path, site / "review.png")
+            result = subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
+                                     "--virtual-time-budget=1500", f"--user-data-dir={tmp_path / label}",
+                                     "--dump-dom", f"http://127.0.0.1:{server.server_port}/pack.html?{zoom}"],
+                                    check=True, timeout=45, capture_output=True)
+            data = result.stdout.decode('utf8').split('data:image/jpeg;base64,')[1].split('<')[0].strip()
+            with capsys.disabled():
+                for i in range(0, len(data), 4096):
+                    print("TC_"+label+" "+data[i:i+4096])
+        try:
+            if sys.version_info.minor == 13:
+                snap("WIDE", "review.html", 1320, 2550, .80)
+                snap("PHONE", "review.html?mobile", 1178, 1040, 1)
+        finally:
+            server.shutdown()
+            thread.join()
