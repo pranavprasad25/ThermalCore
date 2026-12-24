@@ -7,6 +7,7 @@
   const still = () => document.body.classList.contains('still');
   function setMotion(off) {
     document.body.classList.toggle('still', off);
+    document.documentElement.classList.toggle('smooth', !off);
     enable.hidden = !off;
     toggle.hidden = false;
     toggle.textContent = off ? 'Enable motion' : 'Reduce motion';
@@ -24,7 +25,6 @@
   // Keep text links, focus targets and the native pointer in their usual positions.
   const hero = $('.hero');
   const light = $('.reflection');
-  const cards = document.querySelectorAll('.steps article');
   let cursorFrame = 0, x = 0, y = 0;
 
   function illuminate() {
@@ -35,12 +35,6 @@
     if (hero.getBoundingClientRect().bottom > 0) {
       hero.style.setProperty('--px', dx.toFixed(3));
       hero.style.setProperty('--py', dy.toFixed(3));
-    }
-    for (const card of cards) {
-      if (!card.matches(':hover')) continue;
-      const r = card.getBoundingClientRect();
-      card.style.setProperty('--cx', (x-r.left)+'px');
-      card.style.setProperty('--cy', (y-r.top)+'px');
     }
   }
   function reset() {
@@ -62,8 +56,6 @@
 
   const steps = $('.steps');
   const bend = $('#bend feDisplacementMap');
-  const trace = $('.trace');
-  const play = $('#play');
   let lastScroll = scrollY, lastTime = 0, raf = 0;
   let warp = 0, velocity = 0;
   function animate(now) {
@@ -81,29 +73,61 @@
     bend.setAttribute('scale',Math.min(.15,Math.max(-.15,warp/240)));
     raf=requestAnimationFrame(animate);
   }
-  addEventListener('scroll', () => {
-    const delta=scrollY-lastScroll;
-    lastScroll=scrollY;
+  // Run once per frame, even with high frequency trackpads.
+  let queued = false;
+  function onScroll() {
+    queued = false;
+    const delta = scrollY-lastScroll;
+    lastScroll = scrollY;
     if (!delta || still()) return;
-    const rect=steps.getBoundingClientRect();
-    if (rect.top>=innerHeight || rect.bottom<=0) return;
-    velocity=Math.max(-15,Math.min(15,velocity+delta*.105));
-    if (!raf) raf=requestAnimationFrame(animate);
-  },{passive:true});
+    const rect = steps.getBoundingClientRect();
+    if (rect.top >= innerHeight || rect.bottom <= 0) return;
+    velocity = Math.max(-12,Math.min(12,velocity+delta*.085));
+    if (!raf) raf = requestAnimationFrame(animate);
+  }
+  addEventListener('scroll', () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(onScroll);
+  }, {passive:true});
 
-  // The player uses a fixed example. No sample comes from the visitor's machine.
-  play.hidden = false;
-  play.addEventListener('click', () => {
-    play.disabled = true;
-    trace.classList.add('running');
-    const status = $('#status');
-    status.textContent = 'Core 04 stays above 85 °C';
-    setTimeout(() => { status.textContent = 'Requesting Core 07…'; }, 2000);
-    setTimeout(() => { status.textContent = 'Trace confirms Core 07'; }, 3300);
-    setTimeout(() => {
-      trace.classList.remove('running');
-      play.disabled = false;
-      play.setAttribute('aria-label', 'Replay example handoff');
-    }, 4600);
+  // Always keep content visible without JavaScript. Only animate on first entry.
+  if (!('IntersectionObserver' in window)) return;
+  const title = $('.statement');
+  const words = [];
+  for (const child of Array.from(title.childNodes)) {
+    if (child.nodeType !== Node.TEXT_NODE) continue;
+    const row = document.createDocumentFragment();
+    for (const part of child.textContent.split(/(\s+)/)) {
+      if (!part.trim()) row.append(part);
+      else {
+        const word = document.createElement('span');
+        word.textContent = part;
+        words.push(word);
+        row.append(word);
+      }
+    }
+    child.replaceWith(row);
+  }
+  const observer = new IntersectionObserver(entries => {
+    for (const {target,isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      if (still()) continue;
+      if (target === title) {
+        words.forEach((word,i) => {
+          word.animate([{opacity:.32},{opacity:1}], {
+            duration:500, delay:i*60, fill:'backwards', easing:'cubic-bezier(.22,1,.36,1)'
+          });
+        });
+      } else if (!target.contains(document.activeElement)) {
+        target.classList.add('enter');
+      }
+    }
+  }, {rootMargin:'0px 0px -6% 0px'});
+  document.querySelectorAll('.statement,.trace,.explain,.drawing,.guide h2,.steps article,.faq,.closing')
+    .forEach(el => observer.observe(el));
+  document.addEventListener('motionchange', () => {
+    if (still()) words.forEach(word => word.getAnimations().forEach(a => a.cancel()));
   });
 })();

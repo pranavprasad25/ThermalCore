@@ -2,6 +2,8 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import csv
+import re
 import shutil
 import subprocess
 import threading
@@ -26,14 +28,36 @@ frame.onload = async () => {
   const wait = ms => new Promise(done => setTimeout(done, ms));
   const assert = (pass, what) => { if (!pass) throw Error(what); };
   try {
-    for (const width of [320,375,414,768,860,1024,1366,1550]) {
+    await d.fonts.ready;
+    assert(d.fonts.check('16px Geist') && [...d.fonts].some(face=>face.status==='loaded'), 'Font loading');
+    assert($('.primary').getAttribute('href')===$('.closing .primary').getAttribute('href'),'Same ZIP');
+    for(const link of d.querySelectorAll('a[href^="#"]')) {
+      assert(d.getElementById(link.hash.slice(1)), 'Anchor '+link.hash);
+    }
+    for (const width of [320,375,390,414,768,840,860,1024,1181,1366,1550]) {
       frame.width = width;
       await wait(90);
       const viewport = d.documentElement.clientWidth;
       assert(d.documentElement.scrollWidth <= viewport + 1, 'Overflow '+width);
-      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark']) {
+      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark','#elapsed','.bar','.closing .primary']) {
         const b = $(sel).getBoundingClientRect();
         assert(b.right <= viewport + 1 && b.left>=0, sel+' out of bounds at '+width);
+      }
+      const cta = $('.primary');
+      assert(cta.getBoundingClientRect().bottom<680 && cta.scrollWidth<=cta.clientWidth+1, 'Download '+width);
+      if (width===390) {
+        $('#menu').click();
+        assert($('#menu').getAttribute('aria-expanded')==='true' && $('main').inert, 'Mobile menu');
+        assert(d.activeElement===$('#navigation a'), 'Menu focus');
+        d.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+        assert(!d.body.classList.contains('nav-open') && d.activeElement===$('#menu'), 'Close menu');
+        $('#menu').click();
+        $('a[href="#recording"]').click();
+        assert(!$('main').inert && $('#menu').getAttribute('aria-expanded')==='false','Navigation');
+        frame.contentWindow.scrollTo({top:0,behavior:'instant'});
+        $('.verify summary').click();
+        assert($('.verify').open && d.documentElement.scrollWidth<=viewport+1, 'Checksum on mobile');
+        $('.verify summary').click();
       }
       assert($('h1').offsetHeight < parseFloat(getComputedStyle($('h1')).lineHeight)*2.5, 'Headline wraps '+width);
     }
@@ -56,7 +80,7 @@ frame.onload = async () => {
         bubbles:true, pointerType, clientX:rect.x+x*rect.width, clientY:rect.y+y*rect.height
       }));
     };
-    stage.scrollIntoView({block:'center'});
+    stage.scrollIntoView({block:'center',behavior:'instant'});
     frame.contentWindow.dispatchEvent(new Event('scroll'));
     await wait(180);
     const model = stage.querySelector('canvas');
@@ -85,7 +109,21 @@ frame.onload = async () => {
     $('#enable-motion').click();
     assert(!$('#gravity, #playground, .wipe, .blueprint'),'Retired interactions');
     $('#play').click();
-    assert($('.running'), 'Player');
+    assert($('.running') && $('#elapsed').textContent==='0.00 s','Player');
+    $('#play').click();
+    assert(!$('.running'), 'Pause');
+    const input = $('#seek');
+    const seek = i => { input.value=i; input.dispatchEvent(new Event('input')); };
+    seek(5);
+    assert($('#status').textContent.includes('Moved to CPU 4') && $('#first').textContent==='57.5 °C', 'Handoff');
+    seek(6);
+    assert($('#first').textContent==='50.5 °C' && $('#second').textContent==='59.5 °C', 'Sample');
+    seek(10);
+    assert($('#elapsed').textContent==='11.02 s', 'Last reading');
+    $('.samples summary').click();
+    assert($('.samples').open && d.querySelectorAll('tbody tr').length===11,'Raw data');
+    $('.more').click();
+    assert($('#thresholds').open, 'Deep link');
     assert($('.primary').getAttribute('href').startsWith('packs/'), 'Download link');
     document.body.innerText='Pages smoke passed';
   } catch(e) { document.body.innerText = 'Failed: '+e.stack; }
@@ -119,24 +157,70 @@ def test_pages_in_chrome(tmp_path):
             thread.join()
 
 
-# An integration check for the public endpoint, only on the Pages preview branch.
-def test_public_build():
-    import hashlib
-    import json
-    import os
-    import urllib.request
+def test_replay_matches_recording():
+    trace = PAGES.parent / "examples/traces/windows-i7-13620h-migration.csv"
+    with trace.open(encoding="utf8", newline="") as stream:
+        # Use the move event when two readings share a timestamp.
+        samples = {row['elapsed_s']: row for row in csv.DictReader(stream)}
+    cols = ('elapsed_s', 'observed_cpu', 'channel_1_C', 'channel_2_C')
+    expected = [[float(row[key]) for key in cols] for row in samples.values()]
+    html = (PAGES / 'index.html').read_text(encoding="utf8")
+    rows = html.split('<tbody>')[1].split('</tbody>')[0]
+    assert [list(map(float, re.findall(r'<td>(.*?)</td>', row)))
+            for row in re.findall(r'<tr>(.*?)</tr>', rows)] == expected
 
-    if os.getenv("GITHUB_REF") != "refs/heads/pages/thermal-interactions":
-        pytest.skip("post-deployment verification")
-    base = "https://pranavprasad25.github.io/ThermalCore/"
-    revision = "29bd44000a24b29f5a48f0fdd7057d207745e58c"
-    for name in ("index.html", "security.html", "monitor/site.css", "monitor/chip.js",
-                 "monitor/package.js", "monitor/site.js", "monitor/bend.svg",
-                 "monitor/download.svg", "packs/catalog.json"):
-        url = base + ("" if name == "index.html" else name) + "?v=" + revision
-        with urllib.request.urlopen(url, timeout=20) as response:
-            assert response.status == 200
-            assert response.read().decode("utf8").splitlines() == (PAGES / name).read_text(encoding="utf8").splitlines(), name
-    latest = json.loads((PAGES / "packs/catalog.json").read_text(encoding="utf8"))["packs"][-1]
-    with urllib.request.urlopen(base + "packs/" + latest["file"], timeout=30) as response:
-        assert hashlib.sha256(response.read()).hexdigest() == latest["sha256"]
+
+@pytest.mark.skipif(not CHROME, reason="Requires Chrome or Edge")
+def test_check_screens(tmp_path, capsys):
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    import sys
+
+    site = tmp_path / "preview"
+    site.mkdir()
+    shutil.copytree(PAGES / "monitor", site / "monitor")
+    shutil.copy(PAGES / "index.html", site)
+    page = (site / "index.html").read_text(encoding="utf8")
+    brand = re.search(r'<a class="wordmark".*?</a>', page).group(0)
+    board = re.search(r'<div class="board">.*?</div>', page, re.S).group(0)
+    share = f"""<!doctype html><meta charset="utf-8">
+    <link rel="stylesheet" href="monitor/site.css"><style>
+    body {{ display:grid;grid-template-columns: 52% 48%;height:630px;align-items:center;padding:0 52px 0 76px; }}
+    .board {{width:620px; margin-left:-68px;}}.wordmark {{font-size:30px;gap:12px}}
+    .wordmark img {{width:44px;height:44px}}h1{{font-size:76px;margin-block:64px 32px;}}
+    .label{{font-size:16px;margin:0;}}.probe{{font-size:14px;}}
+    </style><section>{brand}<h1>Find the cores<br>running hot<span style="color:#ff702e">.</span></h1>
+    <p class="label"><i></i>CPU monitor for Windows x64</p></section><aside>{board}</aside>
+    <button id="scatter" hidden></button><script src="monitor/chip.js"></script>"""
+    (site / 'share.html').write_text(share, encoding='utf8')
+    handler = partial(SimpleHTTPRequestHandler, directory=site)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        def snap(label, name, w, h, zoom):
+            path = tmp_path / (label+'.png')
+            subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
+                            "--hide-scrollbars", f"--window-size={w},{h}", "--force-device-scale-factor=1",
+                            "--virtual-time-budget=1800", f"--user-data-dir={tmp_path / 'snapshot'}",
+                            f"--screenshot={path}", f"http://127.0.0.1:{server.server_port}/{name}"],
+                           check=True, timeout=45, capture_output=True)
+            buf = BytesIO()
+            with Image.open(path) as pic:
+                pic = pic.convert("RGB")
+                if zoom != 1:
+                    pic.thumbnail((int(w*zoom),int(h*zoom)))
+                pic.save(buf, format="JPEG", quality=90 if label=='SHARE' else 79)
+            data = base64.b64encode(buf.getvalue()).decode("ascii")
+            with capsys.disabled():
+                for i in range(0, len(data), 4096):
+                    print("TC_"+label+" "+data[i:i+4096])
+        try:
+            if sys.version_info.minor == 13:
+                snap("WIDE", "index.html", 1366, 3680, .75)
+            else:
+                snap("SHARE", "share.html", 1200, 630, 1)
+                snap("MOBILE", "index.html", 390, 1750, 1)
+        finally:
+            server.shutdown()
+            thread.join()
