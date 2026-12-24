@@ -202,67 +202,26 @@ def test_release_refreshes_both_downloads(tmp_path, monkeypatch):
     assert new['sha256'] in html
 
 
-@pytest.mark.skipif(not CHROME, reason="Requires Chrome or Edge")
-def test_check_screens(tmp_path, capsys):
-    import sys
+# Integration check for the published version. This stays on the review branch.
+def test_public_build():
+    import hashlib
+    import json
+    import urllib.request
 
-    site = tmp_path / "preview"
-    site.mkdir()
-    shutil.copytree(PAGES / "monitor", site / "monitor")
-    shutil.copy(PAGES / "index.html", site)
-    shutil.copy(PAGES / "security.html", site)
-    page = (site / "index.html").read_text(encoding="utf8")
-    brand = re.search(r'<a class="wordmark".*?</a>', page).group(0)
-    board = re.search(r'<div class="board">.*?</div>', page, re.S).group(0)
-    share = f"""<!doctype html><meta charset="utf-8">
-    <link rel="stylesheet" href="monitor/site.css"><style>
-    body {{ display:grid;grid-template-columns: 52% 48%;height:630px;align-items:center;padding:0 52px 0 76px; }}
-    .board {{width:620px; margin-left:-68px;}}.wordmark {{font-size:30px;gap:12px;text-decoration:none}}
-    .wordmark img {{width:44px;height:44px}}h1{{font-size:76px;margin-block:64px 32px;}}
-    .label{{font-size:16px;margin:0;}}.probe{{font-size:14px;}}
-    </style><section>{brand}<h1>Find the cores<br>running hot<span style="color:#ff702e">.</span></h1>
-    <p class="label"><i></i>CPU monitor for Windows x64</p></section><aside>{board}</aside>
-    <button id="scatter" hidden></button><script src="monitor/chip.js"></script>"""
-    (site / "pack.html").write_text("""<!doctype html><body><img src="review.png">
-    <script>const img = document.querySelector('img');
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      const scale = Number(location.search.slice(1));
-      c.width = img.width*scale;
-      c.height = img.height*scale;
-      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-      document.body.innerText = c.toDataURL('image/jpeg',img.width===1200 ? .84 : .78);
-    };</script></body>""", encoding="utf8")
-    (site / 'share.html').write_text(share, encoding='utf8')
-    (site / "phone.html").write_text("""<!doctype html>
-    <style>body { margin:0; display:flex;background:#444;gap:4px; } iframe { border:none; width:390px;flex:none; }</style>
-    <iframe src="index.html" height="844" onload="setTimeout(()=>this.contentDocument.querySelector('#menu').click(),200)"></iframe>
-    <iframe src="index.html" height="844" onload="setTimeout(()=>this.contentDocument.querySelector('#enable-motion').click(),200)"></iframe>
-    <iframe src="security.html" height="844"></iframe>
-    """, encoding="utf8")
-    handler = partial(SimpleHTTPRequestHandler, directory=site)
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        def snap(label, name, w, h, zoom):
-            path = tmp_path / (label+'.png')
-            subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                            "--hide-scrollbars", f"--window-size={w},{h}", "--force-device-scale-factor=1",
-                            "--virtual-time-budget=1800", f"--user-data-dir={tmp_path / 'snapshot'}",
-                            f"--screenshot={path}", f"http://127.0.0.1:{server.server_port}/{name}"],
-                           check=True, timeout=45, capture_output=True)
-            shutil.copy(path, site / "review.png")
-            result = subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                                     "--virtual-time-budget=1500", f"--user-data-dir={tmp_path / label}",
-                                     "--dump-dom", f"http://127.0.0.1:{server.server_port}/pack.html?{zoom}"],
-                                    check=True, timeout=45, capture_output=True)
-            data = result.stdout.decode('utf8').split('data:image/jpeg;base64,')[1].split('<')[0].strip()
-            with capsys.disabled():
-                for i in range(0, len(data), 4096):
-                    print("TC_"+label+" "+data[i:i+4096])
-        try:
-            if sys.version_info.minor == 13:
-                snap("CHECK", "phone.html", 1178, 844, 1)
-        finally:
-            server.shutdown()
-            thread.join()
+    base = "https://pranavprasad25.github.io/ThermalCore/"
+    revision = "7036fba34be7380fb14748b29a58e4b8971f8ec0"
+    for name in ("index.html", "security.html", "404.html", "monitor/site.css",
+                 "monitor/chip.js", "monitor/replay.js", "monitor/navigation.js",
+                 "monitor/package.js", "monitor/site.js", "monitor/bend.svg",
+                 "monitor/download.svg", "monitor/thermalcore-preview.jpg",
+                 "monitor/Geist.woff2", "monitor/Geist-OFL.txt", "packs/catalog.json"):
+        url = base + ("" if name == "index.html" else name) + "?v=" + revision
+        with urllib.request.urlopen(url, timeout=25) as response:
+            assert response.status == 200
+            if name.endswith(('.jpg','.woff2')):
+                assert response.read() == (PAGES / name).read_bytes()
+            else:
+                assert response.read().decode("utf8").splitlines() == (PAGES / name).read_text(encoding="utf8").splitlines(), name
+    latest = json.loads((PAGES / "packs/catalog.json").read_text(encoding="utf8"))["packs"][-1]
+    with urllib.request.urlopen(base + "packs/" + latest["file"], timeout=30) as response:
+        assert hashlib.sha256(response.read()).hexdigest() == latest["sha256"]

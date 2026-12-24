@@ -52,7 +52,7 @@
   <p>ThermalCore processes CPU measurements and thread activity on your PC. The tray starts at sign-in. You choose when to begin monitoring and can stop it from the panel.</p>
   <h2>Before you install</h2>
   <ol>
-    <li>Download the ZIP from the <a href="./">project page</a>. Open <b>Verify this download</b> and compare its SHA-256 with the file on your PC. Pack 7 also matches the artifact from the <a href="https://github.com/pranavprasad25/ThermalCore/actions/runs/50356309122">Windows build and upgrade test</a>. A matching hash checks the file against the published copy. It cannot establish the publisher’s identity.</li>
+    <li>Download the ZIP from the <a href="./">project page</a>. Open <b>Verify the ZIP before installing</b> and compare its SHA-256 with the file on your PC. Pack 7 also matches the artifact from the <a href="https://github.com/pranavprasad25/ThermalCore/actions/runs/50356309122">Windows build and upgrade test</a>. A matching hash checks the file against the published copy. It cannot establish the publisher’s identity.</li>
     <li>ThermalCore’s MSI and executables are <b>unsigned</b>. Setup checks the MSI against the digest stored in the setup script. If a check fails, discard the files. Keep Windows security protections enabled.</li>
     <li>Installation needs administrator access for the Windows service and, if missing, the separate PawnIO driver. Setup checks the driver installer’s SHA-256 and Windows signature before requesting elevation.</li>
   </ol>
