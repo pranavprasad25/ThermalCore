@@ -91,43 +91,4 @@
     requestAnimationFrame(onScroll);
   }, {passive:true});
 
-  // Always keep content visible without JavaScript. Only animate on first entry.
-  if (!('IntersectionObserver' in window)) return;
-  const title = $('.statement');
-  const words = [];
-  for (const child of Array.from(title.childNodes)) {
-    if (child.nodeType !== Node.TEXT_NODE) continue;
-    const row = document.createDocumentFragment();
-    for (const part of child.textContent.split(/(\s+)/)) {
-      if (!part.trim()) row.append(part);
-      else {
-        const word = document.createElement('span');
-        word.textContent = part;
-        words.push(word);
-        row.append(word);
-      }
-    }
-    child.replaceWith(row);
-  }
-  const observer = new IntersectionObserver(entries => {
-    for (const {target,isIntersecting} of entries) {
-      if (!isIntersecting) continue;
-      observer.unobserve(target);
-      if (still()) continue;
-      if (target === title) {
-        words.forEach((word,i) => {
-          word.animate([{opacity:.32},{opacity:1}], {
-            duration:500, delay:i*60, fill:'backwards', easing:'cubic-bezier(.22,1,.36,1)'
-          });
-        });
-      } else if (!target.contains(document.activeElement)) {
-        target.classList.add('enter');
-      }
-    }
-  }, {rootMargin:'0px 0px -6% 0px'});
-  document.querySelectorAll('.statement,.trace,.explain,.drawing,.guide h2,.steps article,.faq,.closing')
-    .forEach(el => observer.observe(el));
-  document.addEventListener('motionchange', () => {
-    if (still()) words.forEach(word => word.getAnimations().forEach(a => a.cancel()));
-  });
 })();

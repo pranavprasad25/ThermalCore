@@ -21,14 +21,15 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="font" href="monitor/Geist.woff2" type="font/woff2" crossorigin>
   <link rel="icon" href="monitor/thermalcore.ico">
-  <link rel="stylesheet" href="monitor/site.css?v=3">
+  <link rel="stylesheet" href="monitor/site.css?v=4">
   <script src="monitor/navigation.js" defer></script>
-  <script src="monitor/site.js?v=3" defer></script>
-  <script src="monitor/replay.js" defer></script>
+  <script src="monitor/site.js?v=4" defer></script>
+  <script src="monitor/replay.js?v=4" defer></script>
   <script src="monitor/chip.js" defer></script>
-  <script src="monitor/package.js" defer></script>
+  <script src="monitor/package.js?v=4" defer></script>
+  <script src="monitor/type.js" defer></script>
 </head>
-<body>
+<body id="top">
 <a class="skip" href="#content">Skip to content</a>
 <header class="mast">
   <div class="bar">
@@ -56,7 +57,7 @@
   <section class="hero wrap" id="download" aria-labelledby="title">
     <div class="intro">
       <p class="label"><i></i>Windows x64 <span aria-hidden="true">/</span> Free and open source</p>
-      <h1 id="title"><span>Find the cores</span> <span>running hot<b>.</b></span></h1>
+      <h1 id="title"><span>Find the cores</span> <span>running <em>hot<b>.</b></em></span></h1>
       <p class="lede">During a build or render, see CPU temperature, load and clock speed in your Windows tray. ThermalCore can suggest a cooler core and show you when Windows moves the thread.</p>
       <!-- current-pack -->
 <a class="primary" href="packs/thermalcore-pack-7.zip">Download for Windows</a>
@@ -148,37 +149,53 @@
     <div class="wrap split">
       <div class="intro-record">
         <p class="label"><i></i>Lab replay <span aria-hidden="true">/</span> Intel Core i7‑13620H</p>
-        <h2 id="record-title" class="statement">Follow the heat<br>from core to core.</h2>
-        <p>At 5.51 seconds, the test moved one thread from CPU 2 to CPU 4. On the next reading, the first core was 7 °C cooler and the second was 5 °C warmer.</p>
-        <p class="method">This earlier laptop experiment used Core Temp and a scheduled move. It shows how heat can shift, without predicting a cooling gain for your PC.</p>
-        <a class="evidence" href="https://github.com/pranavprasad25/ThermalCore/blob/29bd44000a24b29f5a48f0fdd7057d207745e58c/examples/traces/windows-i7-13620h-migration.csv">Inspect the original recording ↗</a>
+        <h2 id="record-title">Follow the heat.</h2>
+        <p class="lead-in">At 5.51 seconds, a thread moved from CPU 2 to CPU 4. The next reading showed how the temperature changed on each core.</p>
+        <dl class="changes">
+          <div><dt>CPU 2</dt><dd>−7<span> °C</span></dd></div>
+          <div><dt>CPU 4</dt><dd>+5<span> °C</span></dd></div>
+        </dl>
+        <p class="method">Change over 1.10 seconds in one controlled test. Results vary by workload and hardware.</p>
+        <a class="evidence" href="https://github.com/pranavprasad25/ThermalCore/blob/29bd44000a24b29f5a48f0fdd7057d207745e58c/examples/traces/windows-i7-13620h-migration.csv">View original CSV <span aria-hidden="true">↗</span></a>
       </div>
       <figure class="trace" aria-label="Temperature replay of thread 10320">
-        <figcaption class="trace-bar">
-          <span>Thread 10320</span><span id="status" role="status">CPU 2 → CPU 4</span>
+        <figcaption class="readouts">
+          <span class="plot hot"><span>CPU 2</span><b id="first">57.5 °C</b></span>
+          <span class="plot cool"><span>CPU 4</span><b id="second">54.5 °C</b></span>
+          <span id="status" role="status">Moved to CPU 4</span>
         </figcaption>
-        <div class="readouts">
-          <div class="plot hot"><span>CPU 2</span><b id="first">57.5 °C</b></div>
-          <div class="plot cool"><span>CPU 4</span><b id="second">54.5 °C</b></div>
-          <output id="elapsed" for="seek">5.51 s</output>
-        </div>
         <div class="chart" hidden>
           <div class="ticks" aria-hidden="true"><span>62 °C</span><span>55 °C</span><span>48 °C</span></div>
           <div class="plot-area">
             <svg viewBox="0 0 600 168" preserveAspectRatio="none" aria-hidden="true">
-              <path class="guides" d="M0 0H600 M0 84H600 M0 168H600 M300 0V168"/>
-              <path class="hot" id="source-line"/>
-              <path class="cool" id="dest-line"/>
+              <defs>
+                <linearGradient id="warm-fill" x2="0" y2="1">
+                  <stop stop-color="#ff803e" stop-opacity=".18"/><stop offset="1" stop-color="#ff803e" stop-opacity="0"/>
+                </linearGradient>
+                <linearGradient id="cold-fill" x2="0" y2="1">
+                  <stop stop-color="#83cbff" stop-opacity=".18"/><stop offset="1" stop-color="#83cbff" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <path class="grid" d="M0 0H600 M0 84H600 M0 168H600 M0 0V168 M60 0V168 M120 0V168 M180 0V168 M240 0V168 M360 0V168 M420 0V168 M480 0V168 M540 0V168 M600 0V168"/>
+              <path id="source-area" fill="url(#warm-fill)"/>
+              <path id="dest-area" fill="url(#cold-fill)"/>
+              <path class="hot curve" id="source-line"/>
+              <path class="cool curve" id="dest-line"/>
+              <path class="handoff" d="M300 0V168"/>
               <path id="time-marker" d="M0 0V168"/>
             </svg>
             <i class="hot"></i><i class="cool"></i>
             <input id="seek" type="range" min="0" max="10" step="1" value="5" aria-label="Select recorded sample">
-            <div class="axis" aria-hidden="true"><span>0 s</span><span>Move · 5.51 s</span><span>11.02 s</span></div>
+            <div class="axis" aria-hidden="true"><span>0 s</span><span>Handoff · 5.51 s</span><span>11.02 s</span></div>
           </div>
         </div>
         <div class="transport">
-          <button id="play" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2v16l12-8Z"/></svg><span>Play recording</span></button>
+          <div class="playback" hidden>
+            <button id="play" type="button" aria-label="Play recording"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2v16l12-8Z"/></svg></button>
+            <output id="elapsed" for="seek">5.51 s</output><span aria-hidden="true"> / 11.02 s</span>
+          </div>
           <details class="samples"><summary>Sample data</summary>
+            <p>Thread 10320 was moved on a schedule. Core Temp recorded the sensor readings on this laptop.</p>
             <table>
               <caption>Recorded temperatures by logical processor</caption>
               <thead><tr><th>Time (s)</th><th>Worker CPU</th><th>CPU 2 (°C)</th><th>CPU 4 (°C)</th></tr></thead>
@@ -215,16 +232,13 @@
         <a class="more" href="#thresholds">See all scheduling rules ↓</a>
       </div>
       <figure class="drawing">
-        <div class="assembly" aria-label="Processor layer separation" aria-describedby="model-hint">
+        <div class="assembly">
           <svg class="poster" viewBox="0 0 600 536" aria-hidden="true">
             <g class="finished"><use href="#socket"/><use href="#die"/><use href="#cover"/></g>
           </svg>
           <canvas width="680" height="668" aria-label="Processor assembly with a heat spreader, silicon die, circuit substrate and socket"></canvas>
         </div>
-        <figcaption>
-          <span class="hint" id="model-hint" hidden>Move across to inspect</span>
-          <button type="button" id="explode" hidden>Separate layers</button>
-        </figcaption>
+        <button type="button" id="explode" hidden>Separate layers</button>
       </figure>
     </div>
   </section>
@@ -312,14 +326,21 @@
 <!-- /download-again -->
   </section>
 </main>
-<footer><div class="wrap">
-  <a class="wordmark" href="./"><img src="monitor/thermalcore.ico" width="26" height="26" alt="">ThermalCore</a>
-  <button type="button" id="motion-toggle" hidden>Reduce motion</button>
-  <a href="security.html">Security &amp; privacy</a>
-  <a href="security.html#licenses">Licenses</a>
-  <a href="https://github.com/pranavprasad25/ThermalCore/security/advisories/new">Report privately</a>
-  <a href="https://github.com/pranavprasad25/ThermalCore">Source on GitHub ↗</a>
-</div></footer>
+<footer class="end">
+  <div class="wrap">
+    <div class="foot-row">
+      <a class="return" href="#top">Back to top <span aria-hidden="true">↑</span></a>
+      <div class="foot-links">
+        <a href="https://github.com/pranavprasad25/ThermalCore">GitHub ↗</a>
+        <a href="security.html">Security &amp; privacy</a>
+        <a href="security.html#licenses">Licenses</a>
+        <a href="https://github.com/pranavprasad25/ThermalCore/security/advisories/new">Report privately</a>
+        <button type="button" id="motion-toggle" hidden>Reduce motion</button>
+      </div>
+    </div>
+    <a class="signature" href="./" aria-label="ThermalCore home">ThermalCore</a>
+  </div>
+</footer>
 <div class="reflection" aria-hidden="true"></div>
 <svg class="filters" aria-hidden="true" width="0" height="0">
   <filter id="bend" primitiveUnits="objectBoundingBox" x="-15%" y="-20%" width="130%" height="140%" color-interpolation-filters="sRGB">

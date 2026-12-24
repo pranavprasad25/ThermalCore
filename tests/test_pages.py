@@ -39,7 +39,7 @@ frame.onload = async () => {
       await wait(90);
       const viewport = d.documentElement.clientWidth;
       assert(d.documentElement.scrollWidth <= viewport + 1, 'Overflow '+width);
-      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark','#elapsed','.bar','.closing .primary']) {
+      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark','#elapsed','.bar','.closing .primary','.signature','.trace','#status']) {
         const b = $(sel).getBoundingClientRect();
         assert(b.right <= viewport + 1 && b.left>=0, sel+' out of bounds at '+width);
       }
@@ -81,40 +81,64 @@ frame.onload = async () => {
     $('#scatter').click();
     assert($('.disturbed'), 'Scatter did not respond');
     const stage = $('.assembly');
-    const range = () => Number(stage.getAttribute('aria-valuenow'));
-    const move = (x, y, pointerType='mouse') => {
-      const rect = stage.getBoundingClientRect();
-      stage.dispatchEvent(new PointerEvent('pointermove',{
-        bubbles:true, pointerType, clientX:rect.x+x*rect.width, clientY:rect.y+y*rect.height
-      }));
+    const range = () => Number(stage.dataset.separation);
+    const screen = frame.contentWindow;
+    const scroll = async (el,y) => {
+      const bounds=el.getBoundingClientRect();
+      const target=screen.scrollY+bounds.top-y;
+      screen.scrollTo({top:target,behavior:'instant'});
+      screen.dispatchEvent(new Event('scroll'));
+      await wait(120);
     };
-    stage.scrollIntoView({block:'center',behavior:'instant'});
-    frame.contentWindow.dispatchEvent(new Event('scroll'));
-    await wait(180);
-    const model = stage.querySelector('canvas');
-    const ink = () => model.getContext('2d').getImageData(Math.floor(model.width/2),Math.floor(model.height*.42),1,1).data;
-    assert(stage.classList.contains('ready') && ink()[3] === 255 && ink()[0] > 78,'Incomplete lid');
-    assert(stage.getAttribute('role')==='slider' && range()===0, 'Wait for cursor');
-    move(.5,.6);
-    assert(range()>30 && range()<70,'Partial split');
-    move(.97,.1);
-    assert(range()===100,'Fully open');
-    stage.dispatchEvent(new PointerEvent('pointerleave'));
-    frame.contentWindow.dispatchEvent(new Event('scroll'));
-    await wait(140);
-    assert(range()===100, 'Keep pose when idle');
-    $('#explode').click();
-    assert(range()===0,'Reassembly');
-    move(.92,.5,'touch');
-    assert(range()===100,'Touch');
+    assert(!$('#model-hint') && !stage.hasAttribute('role') && $('#explode').hidden,'No drag UI');
+    for (const section of ['.hero','.record','.inside','.guide','.faq','.closing']) {
+      assert($(section+' .word'),'Word motion in '+section);
+    }
+    const chart=$('.trace');
+    for (const width of [1366,390]) {
+      // Flush the resized frame before sampling the new sticky offsets.
+      frame.width=width;
+      assert(screen.innerWidth === width, 'Frame resize');
+      screen.dispatchEvent(new Event('resize'));
+      await wait(100);
+      const figure=$('.drawing');
+      const top=parseFloat(stage.style.top);
+      const travel=parseFloat(figure.style.getPropertyValue('--travel'));
+      assert(travel>180 && top>70,'Scroll space');
+      await scroll(figure,top+travel*.15);
+      assert(range()===0 && stage.classList.contains('ready'),'Closed '+width+' pose '+range()+' rect '+figure.getBoundingClientRect().top+' top '+top+'/'+stage.style.top+' travel '+travel+' scroll '+screen.scrollY);
+      await scroll(figure,top-travel*.35);
+      assert(range()>35 && range()<65,'Midpoint '+width+' at '+range()+' rect '+figure.getBoundingClientRect().top+' top '+stage.style.top+' scroll '+screen.scrollY+' travel '+travel);
+      const before=range();
+      stage.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',clientX:1,clientY:1}));
+      await wait(70);
+      assert(range()===before,'Pointer over assembly changed the pose');
+      await scroll(figure,top-travel*.94);
+      assert(range()===100 && Math.abs(stage.getBoundingClientRect().top-top)<3,'Open '+width);
+      await scroll(figure,top+travel*.2);
+      assert(range()===0,'Reverse '+width);
+      assert($('.playback').getBoundingClientRect().right < $('.samples summary').getBoundingClientRect().left,'Player controls overlap');
+    }
     $('#motion-toggle').click();
-    move(.1,.5);
-    assert(range()===100,'Reduced motion');
-    stage.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
-    assert(range()===90,'Arrow key');
+    assert(!$('#explode').hidden && range()===0,'Reduced motion');
     $('#explode').click();
-    assert(range()===0,'Control in reduced motion');
+    await scroll($('.drawing'),200);
+    assert(range()===100,'Manual control');
     $('#enable-motion').click();
+    await scroll($('.signature'),300);
+    const mark=$('.signature');
+    const glyphs=mark.querySelectorAll('text');
+    const bounds=mark.getBoundingClientRect();
+    assert(glyphs.length===11 && mark.textContent==='ThermalCore','Footer');
+    mark.dispatchEvent(new PointerEvent('pointermove',{
+      clientX:bounds.left+bounds.width*.5,clientY:bounds.top+bounds.height*.5
+    }));
+    await wait(100);
+    assert(Number(glyphs[5].style.fontWeight)>730 && Number(glyphs[0].style.fontWeight)<500,'Local boldness '+glyphs[5].style.fontWeight);
+    mark.dispatchEvent(new PointerEvent('pointerleave'));
+    await wait(100);
+    assert(Number(glyphs[5].style.fontWeight)===420,'Reset weight');
+    assert(chart.querySelector('#source-area').getAttribute('d').includes('L600'),'Area fill');
     assert(!$('#gravity, #playground, .wipe, .blueprint'),'Retired interactions');
     $('#play').click();
     assert($('.running') && $('#elapsed').textContent==='0.00 s','Player');
@@ -154,7 +178,7 @@ def test_pages_in_chrome(tmp_path):
         try:
             result = subprocess.run([
                 CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                "--window-size=1800,1100", "--virtual-time-budget=4000",
+                "--window-size=1800,1100", "--virtual-time-budget=8500",
                 f"--user-data-dir={tmp_path / 'profile'}", "--dump-dom",
                 f"http://127.0.0.1:{server.server_port}/check.html"
             ], capture_output=True, text=True, encoding="utf8", errors="replace", timeout=60)

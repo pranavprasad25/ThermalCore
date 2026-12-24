@@ -6,7 +6,8 @@
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const button = document.querySelector('#explode');
-  const hint = document.querySelector('#model-hint');
+  const figure = stage.closest('.drawing');
+  const explanation = document.querySelector('.explain');
   const clamp = x => Math.min(1, Math.max(0, x));
   const mix = (a, b, t) => a + (b-a)*t;
   const tau = Math.PI * 2;
@@ -61,7 +62,7 @@
     }
     c.putImageData(pixels,0,0);
     c.fillStyle = '#323639';
-    c.font = 'bold 32px Arial, sans-serif';
+    c.font = 'bold 32px Geist, sans-serif';
     c.fillText('ThermalCore', 35, 115);
     c.font = '12px Consolas, monospace';
     c.fillText('TC   /   X64', 37, 144);
@@ -305,7 +306,7 @@
     if (amount>.66) {
       ctx.save();
       ctx.globalAlpha=clamp((amount-.66)/.25);
-      const textSize=Math.min(22,Math.max(14,6800/stage.clientWidth));
+      const textSize=Math.min(26,Math.max(15,7800/stage.clientWidth));
       ctx.font = '500 '+textSize+'px Arial, sans-serif';
       function label(text,x,y,z,side,offset) {
         const [sx,sy]=point(x,y,z);
@@ -336,93 +337,65 @@
     }
   }
 
-  // Hold the last requested pose. No scroll handlers, autonomous loops or exit reset.
+  // The frame is a function of page position. Never consume wheel or touch events.
   const reduced = () => document.body.classList.contains('still');
-  let amount=0, tilt=0, target=0, angle=0;
-  let frame=0, last=0, visible=false, dirty=true;
-  function paint(time) {
-    frame=0;
-    if (!visible) return;
-    const dt=last ? Math.min(55,time-last) : 16.7;
-    last=time;
-    const ease=reduced() ? 1 : 1-Math.exp(-dt/69);
-    amount=mix(amount,target,ease);
-    tilt=mix(tilt,angle,ease);
-    if (Math.abs(amount-target)<.001) amount=target;
-    if (Math.abs(tilt-angle)<.002) tilt=angle;
-    render(amount,tilt);
-    dirty=false;
-    if (amount!==target || tilt!==angle) frame=requestAnimationFrame(paint);
-    else last=0;
-  }
-  function invalidate() {
-    dirty=true;
-    if (visible && !frame) frame=requestAnimationFrame(paint);
-  }
-  function pose(value, slope) {
-    if (value===target && slope===angle) return;
-    target=value;
-    angle=slope;
-    const percentage=Math.round(100*target);
-    stage.setAttribute('aria-valuenow',percentage);
-    stage.setAttribute('aria-valuetext',percentage===0?'Assembled':percentage+'% separated');
-    button.textContent=target>.5?'Reassemble':'Separate layers';
-    stage.style.setProperty('--position', percentage+'%');
-    invalidate();
-  }
-  function pointAt(e) {
-    if (reduced()) return;
-    const r=stage.getBoundingClientRect();
-    const x=clamp((e.clientX-r.left)/r.width);
-    const y=clamp((e.clientY-r.top)/r.height);
-    pose(clamp((x-.13)/.72),1-2*y);
-  }
-  stage.addEventListener('pointermove', pointAt);
-  stage.addEventListener('pointerdown', e => {
-    if (e.pointerType!=='mouse') stage.setPointerCapture(e.pointerId);
-    pointAt(e);
-  });
-  stage.addEventListener('keydown', e => {
-    const values={ArrowLeft:target-.1,ArrowDown:target-.1,ArrowRight:target+.1,
-      ArrowUp:target+.1,Home:0,End:1,Enter:target>.5?0:1};
-    if (!Object.hasOwn(values,e.key)) return;
-    e.preventDefault();
-    pose(clamp(Math.round(values[e.key]*10)/10),0);
-  });
-  button.addEventListener('click', () => pose(target>.5?0:1,0));
-  function preference() {
-    hint.textContent = reduced() ? 'Use the button or arrow keys' :
-      matchMedia('(pointer: coarse)').matches ? 'Swipe sideways to inspect' : 'Move across to inspect';
-    if (reduced()) {
-      angle=0;
-      invalidate();
-    }
-  }
-  document.addEventListener('motionchange',preference);
-  preference();
-  stage.setAttribute('role','slider');
-  stage.setAttribute('aria-valuemin','0');
-  stage.setAttribute('aria-valuemax','100');
-  stage.setAttribute('aria-valuenow','0');
-  stage.setAttribute('aria-valuetext','Assembled');
-  stage.tabIndex=0;
-  hint.hidden=button.hidden=false;
-  function resize() {
-    const density=Math.min(2,window.devicePixelRatio || 1);
-    const w=Math.round(Math.min(1360,Math.max(680,stage.clientWidth*density)));
-    if (canvas.width===w && materials) return;
-    canvas.width=w;
-    canvas.height=Math.round(w*668/680);
-    // Resizing clears the bitmap. Repaint the current pose in this same task,
-    // including when the model hasn't entered the viewport yet.
-    render(amount,tilt);
+  let top=0, travel=0, current=-1;
+  function draw(value) {
+    const amount = Math.round(value*1000)/1000;
+    if (amount===current) return;
+    current=amount;
+    // A small change in viewing angle follows the lift and settles on the labels.
+    render(amount,Math.sin(Math.PI*amount)*.28);
+    stage.dataset.separation = Math.round(amount*100);
     stage.classList.add('ready');
-    dirty=amount!==target || tilt!==angle;
   }
-  new ResizeObserver(resize).observe(stage);
-  new IntersectionObserver(([entry]) => {
-    visible=entry.isIntersecting;
-    if (visible && (dirty || amount!==target || tilt!==angle)) invalidate();
-  }, {rootMargin:'250px'}).observe(stage);
-  resize();
+  function scrub() {
+    if (reduced()) return;
+    const offset = top-figure.getBoundingClientRect().top;
+    // Let the package settle into view, then hold it open for the last fifth.
+    const progress=clamp((offset/travel+.10)/.90);
+    draw(progress*progress*(3-2*progress));
+  }
+  function layout() {
+    const height=stage.offsetHeight;
+    const available=document.documentElement.clientHeight;
+    const centre=Math.round((available-height+64)/2);
+    top=Math.max(88,innerWidth>840?centre:Math.min(centre,Math.round(available*.24)));
+    travel=Math.round(Math.max(220,Math.min(550,available*(innerWidth > 840 ? .47 : .27))));
+    figure.style.setProperty('--travel',reduced()?'0px':travel+'px');
+    stage.style.top=top+'px';
+    const textTop=Math.round((available-explanation.offsetHeight+64)/2);
+    explanation.style.top=Math.min(textTop,available-explanation.offsetHeight-24)+'px';
+    const density=Math.min(2,devicePixelRatio || 1);
+    const w=Math.round(Math.min(1360,Math.max(680,stage.clientWidth*density)));
+    if (canvas.width!==w || !materials) {
+      canvas.width=w;
+      canvas.height=Math.round(w*668/680);
+      current=-1;
+    }
+    if (reduced()) draw(button.getAttribute('aria-pressed')==='true'?1:0);
+    else scrub();
+  }
+  function preference() {
+    button.hidden=!reduced();
+    button.setAttribute('aria-pressed','false');
+    button.textContent='Separate layers';
+    figure.classList.toggle('scrub',!reduced());
+    layout();
+  }
+  button.addEventListener('click',()=>{
+    const open=current===0;
+    button.setAttribute('aria-pressed',String(open));
+    button.textContent=open?'Reassemble':'Separate layers';
+    draw(open?1:0);
+  });
+  const resize=new ResizeObserver(layout);
+  resize.observe(stage);
+  resize.observe(explanation);
+  resize.observe(document.body);
+  document.addEventListener('motionchange',preference);
+  addEventListener('resize',layout);
+  addEventListener('pageshow',scrub);
+  addEventListener('scroll',scrub,{passive:true});
+  preference();
 })();
