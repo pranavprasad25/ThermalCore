@@ -41,8 +41,16 @@
   const rows=Array.from(panel.querySelectorAll('li'));
   const handoff=$('.try-handoff');
   const coverage=$('.coverage');
-  const event=$('.preview-event');
-  const initial=rows.map(row=>row.cloneNode(true));
+  const description=$('.preview-event');
+  const intro=description.textContent;
+  const readings=rows.map(row=>{
+    const fields=['kind','degrees','usage','clock'].map(name=>row.querySelector('.'+name));
+    return {fields, values:fields.map(field=>field.textContent)};
+  });
+  const changedReadings={
+    5:['87.0 °C  ', '42%', '3.83 GHz'],
+    7:['65.0 °C  ', '68%', '4.36 GHz']
+  };
   let packageMode=false, moved=false;
   function paintPreview() {
     const active=Number(packageMode);
@@ -57,16 +65,15 @@
       packageMode ? 'Observed handoff. Core 5 load 42%. Core 7 load 68%.' :
       'Observed handoff. Core 5 88.0 → 87.0 °C. Core 7 64.0 → 65.0 °C.';
     for (const [i,row] of rows.entries()) {
-      const field=name=>row.querySelector('.'+name);
-      const original=name=>initial[i].querySelector('.'+name).textContent;
-      const changed=moved && (i===5 || i===7);
-      field('kind').textContent=packageMode ? 'Uniform' : original('kind');
-      field('degrees').hidden=packageMode;
-      field('degrees').textContent=changed ? (i===5 ? '87.0 °C  ' : '65.0 °C  ') : original('degrees');
-      field('usage').textContent=changed ? (i===5 ? '42%' : '68%') : original('usage');
-      field('clock').textContent=changed ? (i===5 ? '3.83 GHz' : '4.36 GHz') : original('clock');
-      row.classList.toggle('source',(!packageMode && i===5) || (moved && i===5));
-      row.classList.toggle('target',moved && i===7);
+      const {fields,values}=readings[i];
+      const [kind,degrees,usage,clock]=fields;
+      kind.textContent=packageMode ? 'Uniform' : values[0];
+      degrees.hidden=packageMode;
+      if (i!==5 && i!==7) continue;
+      const data=moved ? changedReadings[i] : values.slice(1);
+      [degrees.textContent,usage.textContent,clock.textContent]=data;
+      row.classList.toggle('source', i===5 && (!packageMode || moved));
+      row.classList.toggle('target', moved && i===7);
     }
     $('.handoff-log').textContent=moved ?
       '14:32:08  Observed thread 6152 (PID 4920): core 5 to core 7' : 'Waiting for the first confirmed handoff.';
@@ -75,8 +82,7 @@
     const temperatures=packageMode ? 'Ryzen sample, CPU Tctl 88 °C.' :
       (moved ? 'Intel sample, Core 5 at 87 °C, Core 7 at 65 °C.' : 'Intel sample, Core 5 at 88 °C, Core 7 at 64 °C.');
     panel.setAttribute('aria-label','Illustration of the Windows tray panel. '+temperatures+' '+$('.handoff-log').textContent);
-    event.textContent=moved ? 'Windows moved the thread from Core 5 to Core 7. A second trace confirmed it.' :
-      'Example before a move. Core 5 is 89% busy. Core 7 is 21% busy.';
+    description.textContent=moved ? 'A second trace confirmed that thread 6152 moved from Core 5 to Core 7.' : intro;
   }
   cpus.forEach((button,i)=>button.addEventListener('click',()=>{
     packageMode=!!i;

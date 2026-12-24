@@ -173,14 +173,20 @@
           <button type="button" aria-pressed="false">AMD Ryzen</button>
         </div>
         <div class="coverage" aria-live="polite">
-          <p>With individual sensors, you can see that Core 5 starts out 24 °C hotter than Core 7. Some Intel CPUs report only a package temperature.</p>
-          <p hidden>Supported Ryzen CPUs report one control temperature, Tctl. You can compare load and clock speed across cores, but you can’t tell which core is hotter.</p>
+          <p>Core 5 starts 24 °C hotter than Core 7. Individual sensors show the gap. Some Intel CPUs report a single temperature instead.</p>
+          <p hidden>Ryzen reports one control temperature, Tctl. Each core still shows load and clock speed. You can’t tell which core is hotter.</p>
         </div>
-        <a class="watch" href="#recording"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><path d="M10 7.5v9L17 12Z" fill="currentColor"/></svg>Watch lab replay</a>
       </div>
       <figure class="desktop">
+        <figcaption>
+          <span>Thread <b>6152</b></span>
+          <button type="button" class="try-handoff" aria-controls="sample-panel" hidden>
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6"/></svg>
+            <span>Show handoff</span>
+          </button>
+        </figcaption>
         <div class="wallpaper" aria-hidden="true"></div>
-        <div class="tray-panel" role="img" aria-label="Illustration of ThermalCore for Windows with sample Intel readings. Core 5 is at 88 °C and 89% load. Core 7 is at 64 °C and 21% load.">
+        <div id="sample-panel" class="tray-panel" role="img" aria-label="Illustration of ThermalCore for Windows with sample Intel readings. Core 5 is at 88 °C and 89% load. Core 7 is at 64 °C and 21% load.">
           <div class="tray-title">ThermalCore<span aria-hidden="true">×</span></div>
           <div class="tray-body">
             <div class="tray-head">ThermalCore  |  Background monitor</div>
@@ -209,15 +215,9 @@
             <div class="tray-actions"><span>Stop monitoring</span><span>Check for updates</span></div>
           </div>
         </div>
-        <figcaption>
-          <span>App preview</span>
-          <button type="button" class="try-handoff" hidden>
-            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6"/></svg>
-            <span>Show handoff</span>
-          </button>
-        </figcaption>
-        <p class="preview-event" role="status">Example before a move. Core 5 is 89% busy. Core 7 is 21% busy.</p>
+        <p class="preview-event" role="status">Core 5 is 89% busy. Core 7 has room at 21% load.</p>
       </figure>
+      <a class="watch" href="#recording"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><path d="M10 7.5v9L17 12Z" fill="currentColor"/></svg>Watch a recorded test</a>
     </div>
   </section>
   <section id="recording" class="record" aria-labelledby="record-title">

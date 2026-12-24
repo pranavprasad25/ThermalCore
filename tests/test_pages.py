@@ -47,6 +47,19 @@ frame.onload = async () => {
       const rows=[...panel.querySelectorAll('li')];
       assert(rows.length===16 && rows.every(row=>row.scrollWidth<=row.clientWidth+1),'Core row overflow '+width);
       assert(panel.scrollWidth<=panel.clientWidth+1,'Panel overflow '+width);
+      const handoff=$('.try-handoff').getBoundingClientRect();
+      assert(handoff.bottom<panel.getBoundingClientRect().top && rows[7].getBoundingClientRect().bottom-handoff.top<500,'Keep the changed cores near the control '+width);
+      if(width<=840) {
+        assert($('.watch').getBoundingClientRect().top>=panel.getBoundingClientRect().bottom,'Replay after panel '+width);
+      }
+      for(const mode of [1,0]) {
+        d.querySelectorAll('.processors button')[mode].click();
+        for(const moved of [true,false]) {
+          $('.try-handoff').click();
+          assert(Boolean($('.tray-rows .target'))===moved && $('.tctl').hidden===(mode===0),'Sample type '+width);
+          assert(rows.every(row=>row.scrollWidth<=row.clientWidth+1) && panel.scrollWidth<=panel.clientWidth+1,'Sample overflow '+width);
+        }
+      }
       const cta = $('.primary');
       assert(cta.getBoundingClientRect().bottom<680 && cta.scrollWidth<=cta.clientWidth+1, 'Download '+width);
       const watch=$('.watch');
@@ -330,10 +343,10 @@ def test_check_screens(tmp_path, capsys):
     <script>
     const mobile = location.search.includes('mobile');
     if(mobile) document.body.className='phone';
-    for(const id of ['hero','app','ryzen']) {
+    for(const id of ['app','ryzen','lab']) {
       const frame=document.createElement('iframe');
-      frame.width=mobile?390:1320;
-      frame.height=mobile?1350:860;
+      frame.width=mobile?375:1180;
+      frame.height=mobile?1300:850;
       frame.src='index.html';
       frame.onload=()=>setTimeout(()=>{
         const d=frame.contentDocument;
@@ -377,8 +390,8 @@ def test_check_screens(tmp_path, capsys):
                     print("TC_"+label+" "+data[i:i+4096])
         try:
             if sys.version_info.minor == 13:
-                snap("WIDE", "review.html", 1320, 2580, .74)
-                snap("PHONE", "review.html?mobile", 1178, 1350, .91)
+                snap("WIDE", "review.html", 1180, 2550, .76)
+                snap("PHONE", "review.html?mobile", 1133, 1300, .95)
         finally:
             server.shutdown()
             thread.join()

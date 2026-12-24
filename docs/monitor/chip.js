@@ -1,13 +1,11 @@
 (() => {
   'use strict';
 
-  // Illustrative measurements on the sixteen tiles, independent of the lab CSV.
-  const readings = [
-    [62,17],[71,44],[66,35],[56,12],
-    [82,74],[88,89],[80,68],[64,21],
-    [81,76],[83,82],[78,65],[60,16],
-    [76,56],[77,61],[63,24],[54,8]
-  ];
+  // Freeze the tray's initial sample so the heat map always shows the starting state.
+  const readings=Array.from(document.querySelectorAll('.tray-rows li'),row=>[
+    parseFloat(row.querySelector('.degrees').textContent),
+    parseFloat(row.querySelector('.usage').textContent)
+  ]);
   function project(x,y,z) {
     const p=1+(1.39*x+1.96*y)*.00058;
     return [350+(3.52*x-2.50*y)*p,240+(1.39*x+1.96*y-z)*p];
