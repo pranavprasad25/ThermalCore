@@ -317,81 +317,27 @@ def test_release_refreshes_both_downloads(tmp_path, monkeypatch):
     assert new['sha256'] in html
 
 
+# Integration check for the published version. This stays on the review branch.
+def test_public_build():
+    import hashlib
+    import json
+    import urllib.request
 
-@pytest.mark.skipif(not CHROME, reason="Requires Chrome or Edge")
-def test_check_screens(tmp_path, capsys):
-    import sys
-
-    site = tmp_path / "preview"
-    site.mkdir()
-    shutil.copytree(PAGES / "monitor", site / "monitor")
-    shutil.copy(PAGES / "index.html", site)
-    shutil.copy(PAGES / "security.html", site)
-    (site / "pack.html").write_text("""<!doctype html><body><img src="review.png">
-    <script>const img = document.querySelector('img');
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      const scale = Number(location.search.slice(1));
-      c.width = img.width*scale;
-      c.height = img.height*scale;
-      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-      document.body.innerText = c.toDataURL('image/jpeg',img.width===1200 ? .84 : .78);
-    };</script></body>""", encoding="utf8")
-    (site / "review.html").write_text("""<!doctype html><style>
-    body {margin:0; background:#444}iframe {border:none;display:block} .phone {display:flex;gap:4px;}
-    </style><body>
-    <script>
-    const mobile = location.search.includes('mobile');
-    if(mobile) document.body.className='phone';
-    for(const id of ['app','ryzen','lab']) {
-      const frame=document.createElement('iframe');
-      frame.width=mobile?375:1180;
-      frame.height=mobile?1300:850;
-      frame.src='index.html';
-      frame.onload=()=>setTimeout(()=>{
-        const d=frame.contentDocument;
-        d.querySelector('#enable-motion').click();
-        d.activeElement.blur();
-        if(id==='ryzen') d.querySelectorAll('.processors button')[1].click();
-        if(id==='ryzen'||(mobile && id==='app')) d.querySelector('.try-handoff').click();
-        const w=frame.contentWindow;
-        const target=d.querySelector(id==='footer'?'footer':id==='hero'?'.hero':id==='lab'?'#recording':'#preview');
-        const top=target.getBoundingClientRect().top;
-        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*.90:top-78;
-        w.scrollTo({top:position,behavior:'instant'});
-        if(id==='footer'){
-          const mark=d.querySelector('.signature');
-          const r=mark.getBoundingClientRect();
-          mark.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width*.66,clientY:r.top+r.height/2}));
-        }
-      },240);
-      document.body.append(frame);
-    }
-    </script></body>""", encoding="utf8")
-    handler = partial(SimpleHTTPRequestHandler, directory=site)
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        def snap(label, name, w, h, zoom):
-            path = tmp_path / (label+'.png')
-            subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                            "--hide-scrollbars", f"--window-size={w},{h}", "--force-device-scale-factor=1",
-                            "--virtual-time-budget=3200", f"--user-data-dir={tmp_path / 'snapshot'}",
-                            f"--screenshot={path}", f"http://127.0.0.1:{server.server_port}/{name}"],
-                           check=True, timeout=45, capture_output=True)
-            shutil.copy(path, site / "review.png")
-            result = subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                                     "--virtual-time-budget=1500", f"--user-data-dir={tmp_path / label}",
-                                     "--dump-dom", f"http://127.0.0.1:{server.server_port}/pack.html?{zoom}"],
-                                    check=True, timeout=45, capture_output=True)
-            data = result.stdout.decode('utf8').split('data:image/jpeg;base64,')[1].split('<')[0].strip()
-            with capsys.disabled():
-                for i in range(0, len(data), 4096):
-                    print("TC_"+label+" "+data[i:i+4096])
-        try:
-            if sys.version_info.minor == 13:
-                snap("WIDE", "review.html", 1180, 2550, .76)
-                snap("PHONE", "review.html?mobile", 1133, 1300, .95)
-        finally:
-            server.shutdown()
-            thread.join()
+    base = "https://pranavprasad25.github.io/ThermalCore/"
+    revision = "cfda8a07ccb526fb924da669b5cefbf0b995b756"
+    for name in ("index.html", "security.html", "404.html", "monitor/site.css",
+                 "monitor/chip.js", "monitor/replay.js", "monitor/navigation.js",
+                 "monitor/package.js", "monitor/type.js", "monitor/site.js", "monitor/bend.svg",
+                 "monitor/download.svg", "monitor/thermalcore-preview.jpg",
+                 "monitor/thermalcore.ico", "monitor/Geist.woff2", "monitor/Geist-OFL.txt", "packs/catalog.json"):
+        query = "6" if name.endswith((".js", ".css")) else revision
+        url = base + ("" if name == "index.html" else name) + "?v=" + query
+        with urllib.request.urlopen(url, timeout=25) as response:
+            assert response.status == 200
+            if name.endswith(('.jpg','.woff2','.ico')):
+                assert response.read() == (PAGES / name).read_bytes()
+            else:
+                assert response.read().decode("utf8").splitlines() == (PAGES / name).read_text(encoding="utf8").splitlines(), name
+    latest = json.loads((PAGES / "packs/catalog.json").read_text(encoding="utf8"))["packs"][-1]
+    with urllib.request.urlopen(base + "packs/" + latest["file"], timeout=30) as response:
+        assert hashlib.sha256(response.read()).hexdigest() == latest["sha256"]
