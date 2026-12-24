@@ -340,9 +340,9 @@
   // The frame is a function of page position. Never consume wheel or touch events.
   const reduced = () => document.body.classList.contains('still');
   let top=0, travel=0, current=-1;
-  function draw(value, force=false) {
+  function draw(value) {
     const amount = Math.round(value*1000)/1000;
-    if (amount===current && !force) return;
+    if (amount===current) return;
     current=amount;
     // A small change in viewing angle follows the lift and settles on the labels.
     render(amount,Math.sin(Math.PI*amount)*.28);

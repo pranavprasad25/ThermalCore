@@ -84,7 +84,8 @@ frame.onload = async () => {
     const range = () => Number(stage.dataset.separation);
     const screen = frame.contentWindow;
     const scroll = async (el,y) => {
-      const target=screen.scrollY+el.getBoundingClientRect().top-y;
+      const bounds=el.getBoundingClientRect();
+      const target=screen.scrollY+bounds.top-y;
       screen.scrollTo({top:target,behavior:'instant'});
       screen.dispatchEvent(new Event('scroll'));
       await wait(120);
@@ -95,14 +96,17 @@ frame.onload = async () => {
     }
     const chart=$('.trace');
     for (const width of [1366,390]) {
+      // Flush the resized frame before sampling the new sticky offsets.
       frame.width=width;
+      assert(screen.innerWidth === width, 'Frame resize');
+      screen.dispatchEvent(new Event('resize'));
       await wait(100);
       const figure=$('.drawing');
       const top=parseFloat(stage.style.top);
       const travel=parseFloat(figure.style.getPropertyValue('--travel'));
       assert(travel>180 && top>70,'Scroll space');
       await scroll(figure,top+travel*.15);
-      assert(range()===0 && stage.classList.contains('ready'),'Closed '+width);
+      assert(range()===0 && stage.classList.contains('ready'),'Closed '+width+' pose '+range()+' rect '+figure.getBoundingClientRect().top+' top '+top+'/'+stage.style.top+' travel '+travel+' scroll '+screen.scrollY);
       await scroll(figure,top-travel*.35);
       assert(range()>35 && range()<65,'Midpoint '+width+' at '+range()+' rect '+figure.getBoundingClientRect().top+' top '+stage.style.top+' scroll '+screen.scrollY+' travel '+travel);
       const before=range();
@@ -220,80 +224,3 @@ def test_release_refreshes_both_downloads(tmp_path, monkeypatch):
     html = (copies / 'index.html').read_text(encoding='utf8')
     assert html.count('class="primary" href="packs/next.zip"') == 2
     assert new['sha256'] in html
-
-
-@pytest.mark.skipif(not CHROME, reason="Requires Chrome or Edge")
-def test_check_screens(tmp_path, capsys):
-    import sys
-
-    site = tmp_path / "preview"
-    site.mkdir()
-    shutil.copytree(PAGES / "monitor", site / "monitor")
-    shutil.copy(PAGES / "index.html", site)
-    shutil.copy(PAGES / "security.html", site)
-    (site / "pack.html").write_text("""<!doctype html><body><img src="review.png">
-    <script>const img = document.querySelector('img');
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      const scale = Number(location.search.slice(1));
-      c.width = img.width*scale;
-      c.height = img.height*scale;
-      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-      document.body.innerText = c.toDataURL('image/jpeg',img.width===1200 ? .84 : .78);
-    };</script></body>""", encoding="utf8")
-    (site / "review.html").write_text("""<!doctype html><style>
-    body {margin:0; background:#444}iframe {border:none;display:block} .phone {display:flex;gap:4px;}
-    </style><body>
-    <script>
-    const mobile = location.search.includes('mobile');
-    if(mobile) document.body.className='phone';
-    for(const id of ['hero','model','footer']) {
-      const frame=document.createElement('iframe');
-      frame.width=mobile?390:1320;
-      frame.height=mobile?1040:850;
-      frame.src='index.html';
-      frame.onload=()=>setTimeout(()=>{
-        const d=frame.contentDocument;
-        d.querySelector('#enable-motion').click();
-        d.activeElement.blur();
-        const w=frame.contentWindow;
-        const target=d.querySelector(id==='footer'?'footer':id==='hero'?'.hero':'.drawing');
-        const top=target.getBoundingClientRect().top;
-        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*.38:top-90;
-        w.scrollTo({top:position,behavior:'instant'});
-        if(id==='footer'){
-          const mark=d.querySelector('.signature');
-          const r=mark.getBoundingClientRect();
-          mark.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width*.66,clientY:r.top+r.height/2}));
-        }
-      },240);
-      document.body.append(frame);
-    }
-    </script></body>""", encoding="utf8")
-    handler = partial(SimpleHTTPRequestHandler, directory=site)
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        def snap(label, name, w, h, zoom):
-            path = tmp_path / (label+'.png')
-            subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                            "--hide-scrollbars", f"--window-size={w},{h}", "--force-device-scale-factor=1",
-                            "--virtual-time-budget=3200", f"--user-data-dir={tmp_path / 'snapshot'}",
-                            f"--screenshot={path}", f"http://127.0.0.1:{server.server_port}/{name}"],
-                           check=True, timeout=45, capture_output=True)
-            shutil.copy(path, site / "review.png")
-            result = subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                                     "--virtual-time-budget=1500", f"--user-data-dir={tmp_path / label}",
-                                     "--dump-dom", f"http://127.0.0.1:{server.server_port}/pack.html?{zoom}"],
-                                    check=True, timeout=45, capture_output=True)
-            data = result.stdout.decode('utf8').split('data:image/jpeg;base64,')[1].split('<')[0].strip()
-            with capsys.disabled():
-                for i in range(0, len(data), 4096):
-                    print("TC_"+label+" "+data[i:i+4096])
-        try:
-            if sys.version_info.minor == 13:
-                snap("WIDE", "review.html", 1320, 2550, .80)
-                snap("PHONE", "review.html?mobile", 1178, 1040, 1)
-        finally:
-            server.shutdown()
-            thread.join()
