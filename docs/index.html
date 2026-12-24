@@ -149,7 +149,7 @@
       <div class="intro-record">
         <p class="label"><i></i>Lab replay <span aria-hidden="true">/</span> Intel Core i7‑13620H</p>
         <h2 id="record-title" class="statement">Follow the heat<br>from core to core.</h2>
-        <p>At 5.51 seconds, the test moved one thread from CPU 2 to CPU 4. On the next reading, the first core was 7 °C cooler and the second was 5 °C warmer.</p>
+        <p>At 5.51 seconds, the test moved one thread from CPU 2 to CPU 4. On the next reading, the first core was 7 °C cooler and the second was 5 °C warmer.</p>
         <p class="method">This earlier laptop experiment used Core Temp and a scheduled move. It shows how heat can shift, without predicting a cooling gain for your PC.</p>
         <a class="evidence" href="https://github.com/pranavprasad25/ThermalCore/blob/29bd44000a24b29f5a48f0fdd7057d207745e58c/examples/traces/windows-i7-13620h-migration.csv">Inspect the original recording ↗</a>
       </div>
@@ -206,9 +206,9 @@
       <div class="explain">
         <p class="label"><i></i>How it works</p>
         <h2 id="how-title">When should a <br>thread move?</h2>
-        <p class="prose">A busy core hits 88 °C while another sits at 64 °C. Here’s how ThermalCore handles that example with individual core sensors.</p>
+        <p class="prose">A busy core hits 88 °C while another sits at 64 °C. Here’s how ThermalCore handles that example with individual core sensors.</p>
         <ol class="decisions">
-          <li><h3>Wait out the spike</h3><p>Above 85 °C, a core needs at least 45% load. ThermalCore waits for two seconds of sustained activity and at least three readings.</p></li>
+          <li><h3>Wait out the spike</h3><p>Above 85 °C, a core needs at least 45% load. ThermalCore waits for two seconds of sustained activity and at least three readings.</p></li>
           <li><h3>Check the other core</h3><p>At 21% load, the second core has room. ThermalCore checks the performance class, available threads and fresh readings before suggesting a move.</p></li>
           <li><h3>Confirm the handoff</h3><p>Windows chooses where the thread runs. A second trace has to see it on the new core before the tray reports a handoff.</p></li>
         </ol>
@@ -278,11 +278,11 @@
     <details id="thresholds"><summary>What are the exact thresholds?</summary>
       <p>Each busy core has its own timer. ThermalCore needs at least three readings. The current temperature determines which check applies.</p>
       <ul>
-        <li><b>Above 85 °C on one core</b> requires two seconds and at least 45% load.</li>
-        <li><b>Above 80 °C through 85 °C</b> requires three seconds, at least 70% load (45% with SMT) and either a 10 °C gap or a clock at least 20% faster than the receiver.</li>
-        <li><b>Above 85 °C on a CPU-wide sensor</b> requires seven seconds and at least 70% load on the source. Both cores must share a last-level cache. A single sensor can’t identify a cooler core.</li>
+        <li><b>Above 85 °C on one core</b> requires two seconds and at least 45% load.</li>
+        <li><b>Above 80 °C through 85 °C</b> requires three seconds, at least 70% load (45% with SMT) and either a 10 °C gap or a clock at least 20% faster than the receiver.</li>
+        <li><b>Above 85 °C on a CPU-wide sensor</b> requires seven seconds and at least 70% load on the source. Both cores must share a last-level cache. A single sensor can’t identify a cooler core.</li>
       </ul>
-      <p>The receiver must be in the same performance class, at most 40% busy and at least 25 load points lighter. Neither hardware thread may exceed 60% load. With per-core sensors, the receiver must also be below 80 °C and at least 6 °C cooler.</p>
+      <p>The receiver must be in the same performance class, at most 40% busy and at least 25 load points lighter. Neither hardware thread may exceed 60% load. With per-core sensors, the receiver must also be below 80 °C and at least 6 °C cooler.</p>
     </details>
     <details><summary>Why didn’t a thread move?</summary>
       <p>The app skips the foreground window thread, above-normal priority threads and real-time processes. It checks which processors the thread is allowed to use and leaves the top class alone on CPUs with three or more classes.</p>

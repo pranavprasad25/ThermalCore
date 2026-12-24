@@ -45,6 +45,14 @@ frame.onload = async () => {
       }
       const cta = $('.primary');
       assert(cta.getBoundingClientRect().bottom<680 && cta.scrollWidth<=cta.clientWidth+1, 'Download '+width);
+      if (width <= 840) {
+        $('#menu').click();
+        const menuBox = $('#menu').getBoundingClientRect();
+        const logo = $('.wordmark').getBoundingClientRect();
+        assert(menuBox.top <= logo.bottom && menuBox.bottom >= logo.top, 'Menu alignment '+width);
+        assert($('#navigation').getBoundingClientRect().width > viewport * .75, 'Mobile links '+width);
+        $('#menu').click();
+      }
       if (width===390) {
         $('#menu').click();
         assert($('#menu').getAttribute('aria-expanded')==='true' && $('main').inert, 'Mobile menu');
@@ -170,7 +178,6 @@ def test_replay_matches_recording():
             for row in re.findall(r'<tr>(.*?)</tr>', rows)] == expected
 
 
-
 def test_release_refreshes_both_downloads(tmp_path, monkeypatch):
     import importlib.util
     import json
@@ -203,6 +210,7 @@ def test_check_screens(tmp_path, capsys):
     site.mkdir()
     shutil.copytree(PAGES / "monitor", site / "monitor")
     shutil.copy(PAGES / "index.html", site)
+    shutil.copy(PAGES / "security.html", site)
     page = (site / "index.html").read_text(encoding="utf8")
     brand = re.search(r'<a class="wordmark".*?</a>', page).group(0)
     board = re.search(r'<div class="board">.*?</div>', page, re.S).group(0)
@@ -228,9 +236,9 @@ def test_check_screens(tmp_path, capsys):
     (site / 'share.html').write_text(share, encoding='utf8')
     (site / "phone.html").write_text("""<!doctype html>
     <style>body { margin:0; display:flex;background:#444;gap:4px; } iframe { border:none; width:390px;flex:none; }</style>
-    <iframe src="index.html" height="1870"></iframe>
-    <iframe src="index.html" height="844" onload="this.contentDocument.querySelector('#menu').click()"></iframe>
-    <iframe src="index.html#model" height="1870" onload="this.contentDocument.querySelector('#explode').click()"></iframe>
+    <iframe src="index.html" height="844" onload="setTimeout(()=>this.contentDocument.querySelector('#menu').click(),200)"></iframe>
+    <iframe src="index.html" height="844" onload="setTimeout(()=>this.contentDocument.querySelector('#enable-motion').click(),200)"></iframe>
+    <iframe src="security.html" height="844"></iframe>
     """, encoding="utf8")
     handler = partial(SimpleHTTPRequestHandler, directory=site)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -254,8 +262,7 @@ def test_check_screens(tmp_path, capsys):
                     print("TC_"+label+" "+data[i:i+4096])
         try:
             if sys.version_info.minor == 13:
-                snap("SHARE", "share.html", 1200, 630, 1)
-                snap("MOBILE", "phone.html", 1178, 1870, 1)
+                snap("CHECK", "phone.html", 1178, 844, 1)
         finally:
             server.shutdown()
             thread.join()

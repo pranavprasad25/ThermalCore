@@ -34,7 +34,7 @@
     if (!event.target.closest('a')) return;
     toggle(false);
   });
-  addEventListener('pageshow', () => toggle(false));
+  addEventListener('pageshow', e => { if (e.persisted) toggle(false); });
 
   function openTarget(hash) {
     if (!hash) return;

@@ -69,7 +69,7 @@ code { font: .92em Consolas, monospace; overflow-wrap: anywhere; }
   color: var(--white);
 }
 .mast a, footer a { text-decoration: none; }
-.wordmark { gap: 8px; color: var(--white); font-size: 20px; font-weight: 600; letter-spacing: -.055em; }
+.wordmark { text-decoration: none; gap: 8px; color: var(--white); font-size: 20px; font-weight: 600; letter-spacing: -.055em; }
 nav, .tools { font: 500 14px/20px var(--face); gap: 24px; }
 nav { color: #c3c3c3; }
 nav a, .tools a { padding-block: 12px; }
@@ -370,7 +370,7 @@ footer .wordmark { margin-right: auto; }
   .bar { width: min(94%,640px); flex-wrap: wrap; justify-content: space-between; padding: 4px 12px; gap: 8px; }
   .wordmark { font-size: 18px; }
   .wordmark img { width: 28px; height: 28px; }
-  .tools { gap: 12px; }
+  .tools { gap: 8px; }
   .tools a { padding: 12px 4px; }
   nav { order: 3; width: 100%; font-size: 12px; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
   .with-menu nav { display: none; }
@@ -380,6 +380,7 @@ footer .wordmark { margin-right: auto; }
     width: 100%; height: 100%; max-width: none; background: rgb(18 18 18 / .97);
     border-radius: 0; border: 0; padding: 20px 6%; overflow-y: auto; align-content: flex-start;
   }
+  .nav-open .tools { margin-left: auto; }
   .nav-open nav {
     display: flex; flex-direction: column; align-items: stretch; margin-top: 32px;
     font: 500 30px/36px var(--face); letter-spacing: -.04em;
@@ -432,6 +433,7 @@ footer .wordmark { margin-right: auto; }
   :root { --heading-1: 600 36px/40px var(--face); --heading-2: 600 30px/36px var(--face); }
   .bar { padding-inline: 8px; }
   .tools { gap: 4px; }
+  .nav-open .bar { padding-inline: 4%; }
   .wordmark { font-size: 16px; gap: 4px; }
   #enable-motion { font-size: 12px; max-width: 8ch; }
   .probe { font-size: 9px; left: 75%; }
