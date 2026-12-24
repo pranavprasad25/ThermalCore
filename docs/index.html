@@ -21,13 +21,13 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="font" href="monitor/Geist.woff2" type="font/woff2" crossorigin>
   <link rel="icon" href="monitor/thermalcore.ico">
-  <link rel="stylesheet" href="monitor/site.css?v=5">
-  <script src="monitor/navigation.js?v=5" defer></script>
-  <script src="monitor/site.js?v=5" defer></script>
-  <script src="monitor/replay.js?v=5" defer></script>
-  <script src="monitor/chip.js?v=5" defer></script>
-  <script src="monitor/package.js?v=5" defer></script>
-  <script src="monitor/type.js?v=5" defer></script>
+  <link rel="stylesheet" href="monitor/site.css?v=6">
+  <script src="monitor/navigation.js?v=6" defer></script>
+  <script src="monitor/site.js?v=6" defer></script>
+  <script src="monitor/replay.js?v=6" defer></script>
+  <script src="monitor/chip.js?v=6" defer></script>
+  <script src="monitor/package.js?v=6" defer></script>
+  <script src="monitor/type.js?v=6" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#content">Skip to content</a>
@@ -41,6 +41,7 @@
         <path d="M17 20V11" stroke="currentColor" stroke-linecap="round" stroke-width="4"/>
       </svg>ThermalCore</a>
     <nav id="navigation" aria-label="Main navigation">
+      <a href="#preview">App preview</a>
       <a href="#recording">Lab replay</a>
       <a href="#model">How it works</a>
       <a href="#guide">Setup</a>
@@ -65,13 +66,14 @@
     <div class="intro">
       <p class="label"><i></i>Windows x64 <span aria-hidden="true">/</span> Free &amp; open source</p>
       <h1 id="title"><span>Find the cores</span> <span>running <em>hot<b>.</b></em></span></h1>
-      <p class="lede">Track temperature, load and clock speed from your Windows tray. When a core stays hot, ThermalCore can ask Windows to move a busy thread.</p>
-      <a class="watch" href="#recording"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><path d="M10 7.5v9L17 12Z" fill="currentColor"/></svg>Watch replay</a>
+      <p class="lede">Monitor CPU temperature, load and clock speed from your Windows tray. When a core stays hot, ThermalCore can ask Windows to move a busy thread.</p>
+      <a class="preview-link" href="#preview"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3"/></svg>Preview app</a>
       <!-- current-pack -->
 <a class="primary" href="packs/thermalcore-pack-7.zip">Download for Windows</a>
 <p class="filemeta">Pack 7 · Installer 3.1.1 · <a href="packs/catalog.json">Checksums</a></p>
 <details class="verify"><summary>Verify the ZIP before installing</summary><p>Before extracting the ZIP, open PowerShell in your download folder and run</p><pre><code>Get-FileHash .\thermalcore-pack-7.zip -Algorithm SHA256</code></pre><p>The result must match this SHA-256 value. If it differs, discard the file.</p><code class="digest">d531f4a48d1737e3af95654b30fb6c717e0af976cfb9231107aad9a5321e1c30</code><p><a href="security.html">Installer trust, privacy and licenses</a></p></details>
 <!-- /current-pack -->
+      <p class="setup-note">Unsigned installer · Admin access required<br>Setup may download the <a href="security.html">PawnIO driver</a>.</p>
     </div>
     <figure class="map">
       <div class="board">
@@ -160,17 +162,75 @@
       </figcaption>
     </figure>
   </section>
+  <section class="preview" id="preview" aria-labelledby="preview-title">
+    <div class="wrap split">
+      <div class="preview-copy">
+        <p class="label"><i></i>Windows app <span aria-hidden="true">/</span> Sample readings</p>
+        <h2 id="preview-title">Inside the tray.</h2>
+        <p class="lead-in">Open ThermalCore to see what each core is doing. Close the panel and monitoring continues in the background.</p>
+        <div class="processors metrics" role="group" aria-label="Sample processor" hidden>
+          <button type="button" aria-pressed="true">Intel</button>
+          <button type="button" aria-pressed="false">AMD Ryzen</button>
+        </div>
+        <div class="coverage" aria-live="polite">
+          <p>Core 5 starts 24 °C hotter than Core 7. Individual sensors show the gap. Some Intel CPUs report a single temperature instead.</p>
+          <p hidden>Ryzen reports one control temperature, Tctl. Each core still shows load and clock speed. You can’t tell which core is hotter.</p>
+        </div>
+      </div>
+      <figure class="desktop">
+        <figcaption>
+          <span>Thread <b>6152</b></span>
+          <button type="button" class="try-handoff" aria-controls="sample-panel" hidden>
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6"/></svg>
+            <span>Show handoff</span>
+          </button>
+        </figcaption>
+        <div class="wallpaper" aria-hidden="true"></div>
+        <div id="sample-panel" class="tray-panel" role="img" aria-label="Illustration of ThermalCore for Windows with sample Intel readings. Core 5 is at 88 °C and 89% load. Core 7 is at 64 °C and 21% load.">
+          <div class="tray-title">ThermalCore<span aria-hidden="true">×</span></div>
+          <div class="tray-body">
+            <div class="tray-head">ThermalCore  |  Background monitor</div>
+            <p class="tray-status">Checking whether heat and CPU load persist.</p>
+            <p class="tctl" hidden>CPU Tctl 88.0 °C</p>
+            <ol class="tray-rows">
+              <li>#0  <span class="kind">P-core</span>  <span class="degrees">62.0 °C  </span><span class="usage">17%</span>  <span class="clock">3.27 GHz</span></li>
+              <li>#1  <span class="kind">P-core</span>  <span class="degrees">71.0 °C  </span><span class="usage">44%</span>  <span class="clock">4.11 GHz</span></li>
+              <li>#2  <span class="kind">P-core</span>  <span class="degrees">66.0 °C  </span><span class="usage">35%</span>  <span class="clock">3.96 GHz</span></li>
+              <li>#3  <span class="kind">P-core</span>  <span class="degrees">56.0 °C  </span><span class="usage">12%</span>  <span class="clock">2.10 GHz</span></li>
+              <li>#4  <span class="kind">P-core</span>  <span class="degrees">82.0 °C  </span><span class="usage">74%</span>  <span class="clock">4.17 GHz</span></li>
+              <li>#5  <span class="kind">P-core</span>  <span class="degrees">88.0 °C  </span><span class="usage">89%</span>  <span class="clock">4.50 GHz</span></li>
+              <li>#6  <span class="kind">P-core</span>  <span class="degrees">80.0 °C  </span><span class="usage">68%</span>  <span class="clock">4.19 GHz</span></li>
+              <li>#7  <span class="kind">P-core</span>  <span class="degrees">64.0 °C  </span><span class="usage">21%</span>  <span class="clock">2.85 GHz</span></li>
+              <li>#8  <span class="kind">E-core</span>  <span class="degrees">81.0 °C  </span><span class="usage">76%</span>  <span class="clock">3.42 GHz</span></li>
+              <li>#9  <span class="kind">E-core</span>  <span class="degrees">83.0 °C  </span><span class="usage">82%</span>  <span class="clock">3.43 GHz</span></li>
+              <li>#10  <span class="kind">E-core</span>  <span class="degrees">78.0 °C  </span><span class="usage">65%</span>  <span class="clock">3.34 GHz</span></li>
+              <li>#11  <span class="kind">E-core</span>  <span class="degrees">60.0 °C  </span><span class="usage">16%</span>  <span class="clock">2.15 GHz</span></li>
+              <li>#12  <span class="kind">E-core</span>  <span class="degrees">76.0 °C  </span><span class="usage">56%</span>  <span class="clock">3.25 GHz</span></li>
+              <li>#13  <span class="kind">E-core</span>  <span class="degrees">77.0 °C  </span><span class="usage">61%</span>  <span class="clock">3.31 GHz</span></li>
+              <li>#14  <span class="kind">E-core</span>  <span class="degrees">63.0 °C  </span><span class="usage">24%</span>  <span class="clock">2.40 GHz</span></li>
+              <li>#15  <span class="kind">E-core</span>  <span class="degrees">54.0 °C  </span><span class="usage">8%</span>  <span class="clock">1.89 GHz</span></li>
+            </ol>
+            <p class="handoff-log">Waiting for the first confirmed handoff.</p>
+            <p class="placement">Automatic placement enabled</p>
+            <div class="tray-actions"><span>Stop monitoring</span><span>Check for updates</span></div>
+          </div>
+        </div>
+        <p class="preview-event" role="status">Core 5 is 89% busy. Core 7 has room at 21% load.</p>
+      </figure>
+      <a class="watch" href="#recording"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><path d="M10 7.5v9L17 12Z" fill="currentColor"/></svg>Watch a recorded test</a>
+    </div>
+  </section>
   <section id="recording" class="record" aria-labelledby="record-title">
     <div class="wrap split">
       <div class="intro-record">
         <p class="label"><i></i>Lab replay <span aria-hidden="true">/</span> Intel Core i7‑13620H</p>
         <h2 id="record-title">Follow the heat.</h2>
-        <p class="lead-in">At 5.51 seconds, the test moved a thread from CPU 2 to CPU 4. Compare both cores one reading later.</p>
+        <p class="lead-in">At 5.51 seconds, a timed test moved a thread from CPU 2 to CPU 4. At 57.5 °C, CPU 2 was below ThermalCore’s automatic threshold.</p>
         <dl class="changes">
           <div><dt>CPU 2</dt><dd>−7<span> °C</span></dd></div>
           <div><dt>CPU 4</dt><dd>+5<span> °C</span></dd></div>
         </dl>
-        <p class="method">Temperature change over 1.10 seconds in this test. Your results will vary.</p>
+        <p class="method">Temperature changes 1.10 seconds after the scheduled move. This test shows how heat shifts between cores.</p>
         <a class="evidence" href="https://github.com/pranavprasad25/ThermalCore/blob/29bd44000a24b29f5a48f0fdd7057d207745e58c/examples/traces/windows-i7-13620h-migration.csv">View original CSV <span aria-hidden="true">↗</span></a>
       </div>
       <figure id="replay" class="trace" aria-label="Temperature and load replay of thread 10320">
@@ -253,19 +313,19 @@
           <button type="button" aria-pressed="false" aria-controls="whole-cpu">One CPU sensor</button>
         </div>
         <div id="per-core">
-          <p class="prose">In the sample above, Core 05 hits 88 °C at 89% load. Core 07 sits at 64 °C and 21% load.</p>
+          <p class="prose">In the heat map, Core 5 hits 88 °C at 89% load. Core 7 sits at 64 °C and 21% load.</p>
           <ol class="decisions">
             <li><h3>Wait out the spike</h3><p>Above 85 °C, ThermalCore looks for at least 45% load sustained for two seconds across three or more readings.</p></li>
-            <li><h3>Find a cooler core</h3><p>Core 07 is 24 °C cooler. ThermalCore checks that both cores have the same performance class and that Core 07 has room.</p></li>
+            <li><h3>Find a cooler core</h3><p>Core 7 is 24 °C cooler. ThermalCore checks that both cores have the same performance class and that Core 7 has room.</p></li>
             <li><h3>Confirm the handoff</h3><p>Windows decides where the thread runs. ThermalCore reports a move only after it sees the thread on the new core.</p></li>
           </ol>
         </div>
         <div id="whole-cpu" hidden>
           <p class="prose">Now imagine a single reading of 88 °C for the entire CPU. Which core is hottest? The sensor can’t tell.</p>
           <ol class="decisions">
-            <li><h3>Watch the load for longer</h3><p>Above 85 °C, Core 05 must stay at or above 70% load for seven seconds before a move is considered.</p></li>
-            <li><h3>Look for spare capacity</h3><p>At 21% load, Core 07 has room. It must also share Core 05’s last-level cache and performance class.</p></li>
-            <li><h3>Check where the thread ran</h3><p>A second trace can confirm a move to Core 07. With one sensor, there’s no way to confirm that Core 07 is cooler.</p></li>
+            <li><h3>Watch the load for longer</h3><p>Above 85 °C, Core 5 must stay at or above 70% load for seven seconds before a move is considered.</p></li>
+            <li><h3>Look for spare capacity</h3><p>At 21% load, Core 7 has room. It must also share Core 5’s last-level cache and performance class.</p></li>
+            <li><h3>Check where the thread ran</h3><p>A second trace can confirm a move to Core 7. With one sensor, there’s no way to confirm that Core 7 is cooler.</p></li>
           </ol>
         </div>
         <a class="more" href="#thresholds">See all scheduling rules ↓</a>
@@ -358,7 +418,7 @@
   <section class="closing wrap" aria-labelledby="closing-title">
     <div>
       <h2 id="closing-title">Check your next build.</h2>
-      <p>Free for Windows x64. Your readings stay on your PC.</p>
+      <p>Windows x64 · Unsigned installer · Admin access required. <a href="security.html">Driver details</a></p>
     </div>
     <!-- download-again -->
 <a class="primary" href="packs/thermalcore-pack-7.zip">Download for Windows</a>

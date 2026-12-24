@@ -34,14 +34,31 @@ frame.onload = async () => {
     for(const link of d.querySelectorAll('a[href^="#"]')) {
       assert(d.getElementById(link.hash.slice(1)), 'Anchor '+link.hash);
     }
-    for (const width of [320,375,390,414,768,840,841,860,1001,1024,1181,1366,1550]) {
+    for (const width of [320,360,375,390,414,488,489,520,600,768,840,841,860,911,1000,1001,1024,1181,1231,1366,1550]) {
       frame.width = width;
       await wait(90);
       const viewport = d.documentElement.clientWidth;
       assert(d.documentElement.scrollWidth <= viewport + 1, 'Overflow '+width);
-      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark','#elapsed','.bar','.closing .primary','.signature','.trace','#status']) {
+      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark','#elapsed','.bar','.preview-link','.processors','.tray-panel','.closing .primary','.signature','.trace','#status']) {
         const b = $(sel).getBoundingClientRect();
         assert(b.right <= viewport + 1 && b.left>=0, sel+' out of bounds at '+width);
+      }
+      const panel=$('.tray-panel');
+      const rows=[...panel.querySelectorAll('li')];
+      assert(rows.length===16 && rows.every(row=>row.scrollWidth<=row.clientWidth+1),'Core row overflow '+width);
+      assert(panel.scrollWidth<=panel.clientWidth+1,'Panel overflow '+width);
+      const handoff=$('.try-handoff').getBoundingClientRect();
+      assert(handoff.bottom<panel.getBoundingClientRect().top && rows[7].getBoundingClientRect().bottom-handoff.top<500,'Keep the changed cores near the control '+width);
+      if(width<=840) {
+        assert($('.watch').getBoundingClientRect().top>=panel.getBoundingClientRect().bottom,'Replay after panel '+width);
+      }
+      for(const mode of [1,0]) {
+        d.querySelectorAll('.processors button')[mode].click();
+        for(const moved of [true,false]) {
+          $('.try-handoff').click();
+          assert(Boolean($('.tray-rows .target'))===moved && $('.tctl').hidden===(mode===0),'Sample type '+width);
+          assert(rows.every(row=>row.scrollWidth<=row.clientWidth+1) && panel.scrollWidth<=panel.clientWidth+1,'Sample overflow '+width);
+        }
       }
       const cta = $('.primary');
       assert(cta.getBoundingClientRect().bottom<680 && cta.scrollWidth<=cta.clientWidth+1, 'Download '+width);
@@ -75,6 +92,17 @@ frame.onload = async () => {
       }
       assert($('h1').offsetHeight < parseFloat(getComputedStyle($('h1')).lineHeight)*2.5, 'Headline wraps '+width);
     }
+    const chips=d.querySelectorAll('.processors button');
+    assert($('.preview-link').hash==='#preview' && !$('.try-handoff').hidden,'Preview entry');
+    assert($('.tray-rows .source').textContent.includes('88.0 °C') && $('.tctl').hidden,'Intel before');
+    $('.try-handoff').click();
+    assert($('.tray-rows .target').textContent.includes('#7') && $('.handoff-log').textContent.includes('core 5 to core 7'),'Confirmed handoff');
+    chips[1].click();
+    assert(!$('.tctl').hidden && $('.tray-rows .degrees').hidden && $('.tray-status').textContent.includes('load 42%'),'Ryzen after');
+    $('.try-handoff').click();
+    assert(!$('.tray-rows .target') && !$('.tray-rows .source') && $('.tray-rows .kind').textContent==='Uniform','Ryzen before');
+    chips[0].click();
+    assert($('.tray-rows .source .usage').textContent==='89%' && !$('.tray-rows .degrees').hidden && $('.tctl').hidden,'Reset preview');
     const reduce = frame.contentWindow.matchMedia('(prefers-reduced-motion: reduce)').matches;
     assert($('#scatter').hidden===reduce, 'OS motion');
     if (!reduce) $('#motion-toggle').click();
@@ -107,7 +135,7 @@ frame.onload = async () => {
       await wait(120);
     };
     assert(!$('#model-hint') && !stage.hasAttribute('role') && $('#explode').hidden,'No drag UI');
-    for (const section of ['.hero','.record','.inside','.guide','.faq','.closing']) {
+    for (const section of ['.hero','.preview','.record','.inside','.guide','.faq','.closing']) {
       assert($(section+' .word'),'Word motion in '+section);
     }
     assert(!Array.from(d.querySelectorAll('main .word')).some(el=>el.textContent==='.'),'Orphan punctuation');
@@ -241,7 +269,7 @@ def test_pages_in_chrome(tmp_path):
         try:
             result = subprocess.run([
                 CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                "--window-size=1800,1100", "--virtual-time-budget=8500",
+                "--window-size=1800,1100", "--virtual-time-budget=10500",
                 f"--user-data-dir={tmp_path / 'profile'}", "--dump-dom",
                 f"http://127.0.0.1:{server.server_port}/check.html"
             ], capture_output=True, text=True, encoding="utf8", errors="replace", timeout=60)
