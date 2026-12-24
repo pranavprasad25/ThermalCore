@@ -124,7 +124,7 @@
       return;
     }
     steps.classList.add('bending');
-    bend.setAttribute('scale',Math.min(.15,Math.max(-.15,warp/240)));
+    bend.setAttribute('scale',Math.min(.105,Math.max(-.105,warp/280)));
     raf=requestAnimationFrame(animate);
   }
   // Run once per frame, even with high frequency trackpads.

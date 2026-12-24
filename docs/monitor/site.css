@@ -146,7 +146,7 @@ h1 { font: var(--heading-1); letter-spacing: -.072em; max-width: 700px; }
 .verify { min-width: 0; max-width: min(96%,480px); font: 400 13px/20px var(--face); color: var(--sub); }
 .verify summary { cursor: pointer; display: inline-flex; gap: 8px; align-items: center; padding-block: 8px; }
 .verify summary::before { content: "+"; font-size: 18px; color: var(--accent); }
-.verify[open] summary::before { content: "−"; }
+.verify[open] > summary::before, .verify details[open] > summary::before { content: "−"; }
 .verify p { margin-block: 12px; }
 .verify pre, .digest { background: var(--panel); padding: 12px; display: block; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .file-check { border-top: var(--rule); margin: 8px 0 12px; }
@@ -255,6 +255,7 @@ h1 { font: var(--heading-1); letter-spacing: -.072em; max-width: 700px; }
 .metrics button { font: 500 13px/20px var(--face); border-radius: 5px; padding: 7px 13px; color: #bfc0c4; }
 .metrics button[aria-pressed="true"] { background: #333539; color: #fff; }
 .metrics button:hover { color: #fff; }
+.metrics button, .sensors button { transition: transform .18s var(--ease); }
 .readouts { gap: 40px; }
 #handoff { margin-left: auto; font: var(--caption); color: #c8cbd0; padding-block: 12px; }
 #handoff span { color: #ff9156; }

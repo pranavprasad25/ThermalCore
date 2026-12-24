@@ -190,11 +190,28 @@ frame.onload = async () => {
       transfer.items.add(file);
       picker.files=transfer.files;
       picker.dispatchEvent(new Event('change'));
-      for(let n=0; n<50 && !$('.file-check').dataset.result; n++) await wait(20);
-      return $('.file-check').dataset.result;
+      // Chrome advances timers in virtual time while Web Crypto uses a real worker.
+      // Yield actual event-loop turns and wait for the checker to update its result.
+      const panel=$('.file-check');
+      const turns=new MessageChannel();
+      try {
+        for (let n=0; n<20000; n++) {
+          if (panel.dataset.result) return panel.dataset.result;
+          await new Promise(done=>{
+            turns.port1.onmessage=done;
+            turns.port2.postMessage(null);
+          });
+        }
+        throw Error('File check unfinished: '+panel.querySelector('output').textContent);
+      } finally {
+        turns.port1.close();
+        turns.port2.close();
+      }
     };
     assert(await fileTest(new File(['other bytes'],'pack.zip'))==='mismatch','Detect wrong archive');
-    const dataZip=await (await fetch($('.primary').getAttribute('href'))).blob();
+    const response=await fetch($('.primary').getAttribute('href'));
+    assert(response.ok,'Release download '+response.status);
+    const dataZip=await response.blob();
     assert(await fileTest(new File([dataZip],'download.zip'))==='match','Verify release');
     $('.more').click();
     assert($('#thresholds').open, 'Deep link');
@@ -296,9 +313,9 @@ def test_check_screens(tmp_path, capsys):
     <script>
     const mobile = location.search.includes('mobile');
     if(mobile) document.body.className='phone';
-    for(const id of ['hero','model','guide']) {
+    for(const id of ['model','guide','footer']) {
       const frame=document.createElement('iframe');
-      frame.width=mobile?375:1180;
+      frame.width=mobile?375:1320;
       frame.height=mobile?1040:850;
       frame.src='index.html';
       frame.onload=()=>setTimeout(()=>{
@@ -306,7 +323,7 @@ def test_check_screens(tmp_path, capsys):
         d.querySelector('#enable-motion').click();
         d.activeElement.blur();
         if(id==='model') d.querySelectorAll('.sensors button')[1].click();
-        if(id==='hero') d.querySelector('.verify summary').click();
+        if(id==='footer') d.querySelector('.faq details').open=true;
         const w=frame.contentWindow;
         const target=d.querySelector(id==='footer'?'footer':id==='hero'?'.hero':id==='guide'?'#guide':'.drawing');
         const top=target.getBoundingClientRect().top;
@@ -343,7 +360,7 @@ def test_check_screens(tmp_path, capsys):
                     print("TC_"+label+" "+data[i:i+4096])
         try:
             if sys.version_info.minor == 13:
-                snap("WIDE", "review.html", 1180, 2550, .80)
+                snap("WIDE", "review.html", 1320, 2550, .80)
                 snap("PHONE", "review.html?mobile", 1133, 1040, 1)
         finally:
             server.shutdown()
