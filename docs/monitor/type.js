@@ -10,7 +10,7 @@
   const blocks = new Map();
   const active = new Set();
   const selectors = [
-    'main h1','main h2','main h3','.lede','.lead-in','.method','.prose',
+    'main h1','main h2','main h3','.lede','.lead-in','.coverage p','.method','.prose',
     '.decisions p','.steps p','.faq summary','.faq p','.closing p',
     '.trust p:not(.label)','.trust li'
   ];

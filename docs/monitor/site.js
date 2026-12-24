@@ -33,6 +33,62 @@
     });
   }
 
+  // Match the native tray's paint() output with fixed, illustrative samples.
+  // No local device access. The recorded lab trace below has separate data.
+  const processors=$('.processors');
+  const cpus=Array.from(processors.querySelectorAll('button'));
+  const panel=$('.tray-panel');
+  const rows=Array.from(panel.querySelectorAll('li'));
+  const handoff=$('.try-handoff');
+  const coverage=$('.coverage');
+  const event=$('.preview-event');
+  const initial=rows.map(row=>row.cloneNode(true));
+  let packageMode=false, moved=false;
+  function paintPreview() {
+    const active=Number(packageMode);
+    cpus.forEach((button,i)=>{
+      button.setAttribute('aria-pressed',String(i===active));
+      coverage.children[i].hidden=i!==active;
+    });
+    $('.tctl').hidden=!packageMode;
+    $('.placement').textContent=packageMode ?
+      'Package heat and same-cache load balancing enabled' : 'Automatic placement enabled';
+    $('.tray-status').textContent=!moved ? 'Checking whether heat and CPU load persist.' :
+      packageMode ? 'Observed handoff. Core 5 load 42%. Core 7 load 68%.' :
+      'Observed handoff. Core 5 88.0 → 87.0 °C. Core 7 64.0 → 65.0 °C.';
+    for (const [i,row] of rows.entries()) {
+      const field=name=>row.querySelector('.'+name);
+      const original=name=>initial[i].querySelector('.'+name).textContent;
+      const changed=moved && (i===5 || i===7);
+      field('kind').textContent=packageMode ? 'Uniform' : original('kind');
+      field('degrees').hidden=packageMode;
+      field('degrees').textContent=changed ? (i===5 ? '87.0 °C  ' : '65.0 °C  ') : original('degrees');
+      field('usage').textContent=changed ? (i===5 ? '42%' : '68%') : original('usage');
+      field('clock').textContent=changed ? (i===5 ? '3.83 GHz' : '4.36 GHz') : original('clock');
+      row.classList.toggle('source',(!packageMode && i===5) || (moved && i===5));
+      row.classList.toggle('target',moved && i===7);
+    }
+    $('.handoff-log').textContent=moved ?
+      '14:32:08  Observed thread 6152 (PID 4920): core 5 to core 7' : 'Waiting for the first confirmed handoff.';
+    handoff.querySelector('span').textContent=moved ? 'Reset example' : 'Show handoff';
+    handoff.classList.toggle('reset',moved);
+    const temperatures=packageMode ? 'Ryzen sample, CPU Tctl 88 °C.' :
+      (moved ? 'Intel sample, Core 5 at 87 °C, Core 7 at 65 °C.' : 'Intel sample, Core 5 at 88 °C, Core 7 at 64 °C.');
+    panel.setAttribute('aria-label','Illustration of the Windows tray panel. '+temperatures+' '+$('.handoff-log').textContent);
+    event.textContent=moved ? 'Windows moved the thread from Core 5 to Core 7. A second trace confirmed it.' :
+      'Example before a move. Core 5 is 89% busy. Core 7 is 21% busy.';
+  }
+  cpus.forEach((button,i)=>button.addEventListener('click',()=>{
+    packageMode=!!i;
+    paintPreview();
+  }));
+  handoff.addEventListener('click',()=>{
+    moved=!moved;
+    paintPreview();
+  });
+  processors.hidden=handoff.hidden=false;
+  paintPreview();
+
   // Compare the selected file in memory. Only the packaged release writes the expected digest.
   const verify=$('.verify');
   const expected=verify.querySelector('.digest').textContent.trim().toLowerCase();
