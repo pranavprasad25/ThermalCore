@@ -21,6 +21,18 @@
   });
   setMotion(reduced.matches);
 
+  const sensors=$('.sensors');
+  const modes=Array.from(sensors.querySelectorAll('button'));
+  sensors.hidden=false;
+  for (const choice of modes) {
+    choice.addEventListener('click',()=>{
+      for (const button of modes) {
+        button.setAttribute('aria-pressed',String(button===choice));
+        document.getElementById(button.getAttribute('aria-controls')).hidden=button!==choice;
+      }
+    });
+  }
+
   // Compare the selected file in memory. Only the packaged release writes the expected digest.
   const verify=$('.verify');
   const expected=verify.querySelector('.digest').textContent.trim().toLowerCase();

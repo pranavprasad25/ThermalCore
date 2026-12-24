@@ -356,9 +356,21 @@ h1 { font: var(--heading-1); letter-spacing: -.072em; max-width: 700px; }
 /* The extra room belongs to the sticky canvas only during scroll playback. */
 .inside { --sub: #494b4d; background: var(--paper); color: #141414; color-scheme: light; }
 .inside .wrap, .guide, .faq, .closing { padding-block: var(--section); }
-.prose { margin-top: 24px; }
+.sensors {
+  display: inline-flex; margin-top: 22px; gap: 2px; padding: 3px;
+  border-radius: 8px; background: #e7e7e3; border: 1px solid #ddddd8;
+}
+.sensors button {
+  min-height: 36px; padding: 6px clamp(8px,1.2vw,15px); border-radius: 5px;
+  font: 540 13px/20px var(--face); color: #525457;
+}
+.sensors button:hover { color: #111; }
+.sensors button[aria-pressed="true"] {
+  color: #161719; background: white; box-shadow: 0 1px 3px #14151820;
+}
+.prose { margin-top: 16px; }
 .decisions { list-style: none; padding: 0; counter-reset: rule; }
-.decisions li { counter-increment: rule; position: relative; padding-left: 40px; margin-top: 24px; }
+.decisions li { counter-increment: rule; position: relative; padding-left: 40px; margin-top: 20px; }
 .decisions li::before { content: "0" counter(rule); position: absolute; top: 4px; left: 0; color: #a13b00; font: 600 14px/20px var(--face); }
 .decisions p { margin-top: 4px; }
 .more { margin: 24px 0 0 40px; }
@@ -392,6 +404,13 @@ h1 { font: var(--heading-1); letter-spacing: -.072em; max-width: 700px; }
 .inside .wrap { align-items: start; }
 @media (min-width: 841px) {
   .smooth .explain { position: sticky; }
+  .smooth .decisions li:not(.current-step)::before { color: #696b6e; }
+  .smooth .decisions li::after {
+    content: ""; position: absolute; top: 27px; left: 0;
+    background: #eb5f1d; height: 2px; width: 17px;
+    transform-origin: left; transform: scaleX(0); transition: transform .3s var(--ease);
+  }
+  .smooth .decisions li.current-step::after { transform: scaleX(1); }
 }
 #explode { display: block; margin: 10px auto 0; padding: 12px 16px; border-radius: 6px; background: #1b1c1e; color: #fff; font-size: 14px; }
 #explode:hover { background: #383b40; }
@@ -483,6 +502,13 @@ footer .wordmark { margin-right: auto; }
   .probe { font-size: 12px; }
   .steps { gap: 32px; }
   .split { grid-template-columns: 42% 54%; }
+}
+@media (min-width: 1001px) and (max-width: 1120px) {
+  .still .bar nav { position: static; translate: none; gap: 16px; }
+}
+@media (min-width: 841px) and (max-width: 910px) {
+  .bar { gap: 12px; }
+  .bar nav { gap: 12px; }
 }
 @media (max-width: 1100px) {
   .intro > .primary { font-size: 14px; padding-inline: 16px; gap: 9px; }

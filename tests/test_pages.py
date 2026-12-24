@@ -34,7 +34,7 @@ frame.onload = async () => {
     for(const link of d.querySelectorAll('a[href^="#"]')) {
       assert(d.getElementById(link.hash.slice(1)), 'Anchor '+link.hash);
     }
-    for (const width of [320,375,390,414,768,840,860,1024,1181,1366,1550]) {
+    for (const width of [320,375,390,414,768,840,841,860,1001,1024,1181,1366,1550]) {
       frame.width = width;
       await wait(90);
       const viewport = d.documentElement.clientWidth;
@@ -45,6 +45,12 @@ frame.onload = async () => {
       }
       const cta = $('.primary');
       assert(cta.getBoundingClientRect().bottom<680 && cta.scrollWidth<=cta.clientWidth+1, 'Download '+width);
+      const watch=$('.watch');
+      assert(watch.hash===(width<=840?'#replay':'#recording') && watch.getBoundingClientRect().right<=viewport,'Replay link '+width);
+      if (width>840) {
+        const menu=$('#navigation').getBoundingClientRect();
+        assert(menu.left>$('.wordmark').getBoundingClientRect().right && menu.right<$('.tools').getBoundingClientRect().left,'Header overlap '+width);
+      }
       if (width <= 840) {
         $('#menu').click();
         const menuBox = $('#menu').getBoundingClientRect();
@@ -105,6 +111,11 @@ frame.onload = async () => {
       assert($(section+' .word'),'Word motion in '+section);
     }
     const chart=$('.trace');
+    const modes=d.querySelectorAll('.sensors button');
+    modes[1].click();
+    assert($('#per-core').hidden && !$('#whole-cpu').hidden && modes[1].getAttribute('aria-pressed')==='true','CPU sensor');
+    modes[0].click();
+    assert(!$('#per-core').hidden && $('#whole-cpu').hidden && modes[0].getAttribute('aria-pressed')==='true','Per-core sensors');
     for (const width of [1366,390]) {
       // Flush the resized frame before sampling the new sticky offsets.
       frame.width=width;
@@ -124,6 +135,7 @@ frame.onload = async () => {
       await wait(70);
       assert(range()===before,'Pointer over assembly changed the pose');
       await scroll(figure,top-travel*.94);
+      assert($('#per-core li:last-child.current-step') && $('#whole-cpu li:last-child.current-step'),'Last step '+width);
       assert(range()===100 && Math.abs(stage.getBoundingClientRect().top-top)<3,'Open '+width);
       await scroll(figure,top+travel*.2);
       assert(range()===0,'Reverse '+width);
@@ -284,20 +296,21 @@ def test_check_screens(tmp_path, capsys):
     <script>
     const mobile = location.search.includes('mobile');
     if(mobile) document.body.className='phone';
-    for(const id of ['hero','lab','model']) {
+    for(const id of ['hero','model','guide']) {
       const frame=document.createElement('iframe');
-      frame.width=mobile?390:1320;
+      frame.width=mobile?375:1180;
       frame.height=mobile?1040:850;
       frame.src='index.html';
       frame.onload=()=>setTimeout(()=>{
         const d=frame.contentDocument;
         d.querySelector('#enable-motion').click();
         d.activeElement.blur();
-        if(mobile && id==='lab') d.querySelector('#load').click();
+        if(id==='model') d.querySelectorAll('.sensors button')[1].click();
+        if(id==='hero') d.querySelector('.verify summary').click();
         const w=frame.contentWindow;
-        const target=d.querySelector(id==='footer'?'footer':id==='hero'?'.hero':id==='lab'?'#recording':'.drawing');
+        const target=d.querySelector(id==='footer'?'footer':id==='hero'?'.hero':id==='guide'?'#guide':'.drawing');
         const top=target.getBoundingClientRect().top;
-        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*.90:top-78;
+        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*(mobile?.90:.60):top-78;
         w.scrollTo({top:position,behavior:'instant'});
         if(id==='footer'){
           const mark=d.querySelector('.signature');
@@ -330,8 +343,8 @@ def test_check_screens(tmp_path, capsys):
                     print("TC_"+label+" "+data[i:i+4096])
         try:
             if sys.version_info.minor == 13:
-                snap("WIDE", "review.html", 1320, 2550, .80)
-                snap("PHONE", "review.html?mobile", 1178, 1040, 1)
+                snap("WIDE", "review.html", 1180, 2550, .80)
+                snap("PHONE", "review.html?mobile", 1133, 1040, 1)
         finally:
             server.shutdown()
             thread.join()

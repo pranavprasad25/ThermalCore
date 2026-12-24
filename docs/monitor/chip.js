@@ -223,6 +223,7 @@
       const dx = cursor ? cursor.x - start.x : 0;
       const dy = cursor ? cursor.y - start.y : 0;
       const pathLength = dx*dx + dy*dy || 1;
+      const pushX = Math.tanh(dx/65)*.54, pushY = Math.tanh(dy/65)*.54;
       const radius = cursor?.radius || 0;
       for (let i = 0, k = 0; i < points.length; i += 5, k += 4) {
         let x = offsets[k], y = offsets[k+1], vx = offsets[k+2], vy = offsets[k+3];
@@ -234,8 +235,8 @@
           if (r2 < radius*radius) {
             const r = Math.sqrt(r2) + .01;
             const force = (1-r/radius) * (.55 + (i % 67)/67) * cursor.strength;
-            vx += (rx/r - .14*ry/r + Math.tanh(dx/65)*.54) * force;
-            vy += (ry/r + .14*rx/r + Math.tanh(dy/65)*.54) * force;
+            vx += (rx/r - .14*ry/r + pushX) * force;
+            vy += (ry/r + .14*rx/r + pushY) * force;
           }
         }
         vx = (vx - x * .033 * dt) * damping;
@@ -306,6 +307,8 @@
         if (d<distance) { closest=i; distance=d; }
       });
       if (closest>=0) select(closest);
+      // Skip empty corners of the canvas entirely on idle pointer passes.
+      if (!tick && Math.abs(x-350)/420 + Math.abs(y-247)/317 > 1.12) return;
       blow(x,y,84,event.type==='pointerdown'?34:13);
     }
     function preference() {

@@ -105,6 +105,11 @@
   });
   document.addEventListener('visibilitychange',()=>{if (document.hidden && timer) freeze();});
   const watch=document.querySelector('.watch');
+  // On phones the introduction and graph stack. Bring the controls into view on play.
+  const compact=matchMedia('(max-width: 840px)');
+  const target=()=>{ watch.hash=compact.matches?'replay':'recording'; };
+  compact.addEventListener('change',target);
+  target();
   watch.addEventListener('click',e=>{
     if (e.ctrlKey||e.metaKey||e.shiftKey||e.altKey) return;
     jump(0);

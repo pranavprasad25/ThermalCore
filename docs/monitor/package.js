@@ -286,18 +286,37 @@
       ctx.restore();
     }
 
+    // Connect matching mounting points across the gaps, behind the upper layer.
+    function guides(x,y,z1,z2) {
+      if (amount<.26) return;
+      ctx.save();
+      ctx.globalAlpha=.42*clamp((amount-.26)/.52);
+      ctx.lineWidth=1.1;
+      ctx.setLineDash([4,5]);
+      ctx.strokeStyle='#5c6062';
+      ctx.beginPath();
+      for (const sign of [-1,1]) {
+        ctx.moveTo(...point(sign*x,-sign*y,z1));
+        ctx.lineTo(...point(sign*x,-sign*y,z2));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     shade(0,socketEdge,.28,18,21,13);
     shade(0,socketEdge,.46,4,5,5);
     solid(socketEdge,0,4,'#15181c','rubber');
     solid(socketEdge,4,19,materials.grid,'socket',2.1);
     shade(23,pcbEdge,.73-amount*.55,2+amount*10,3+amount*8,5);
+    guides(157,157,23,sub);
     solid(pcbEdge,sub,3,'#825c26','pcb');
     solid(pcbEdge,sub+3,1,'#9b7137','metal');
     solid(pcbEdge,sub+4,7,materials.substrate,'pcb',1.1);
     shade(sub+11,chipEdge,.65-amount*.36,2+amount*10,6,7);
+    guides(96,67,sub+11,die);
     solid(chipEdge,die,3,'#ac8556','metal',.85);
     solid(chipEdge,die+3,9,materials.core,'silicon',1.4);
     shade(die+12,flange,.47*(1-amount)**3,4+amount*10,2,3);
+    guides(96,67,die+12,lid);
     solid(flange,lid,3,'#37363a','rubber');
     const metal=gradient(ctx,-145,-50,145,80,['#656a70','#cccece','#83878a','#f1f1eb','#989da3']);
     solid(flange,lid+3,6,metal,'metal',1.5);
@@ -339,7 +358,8 @@
 
   // The frame is a function of page position. Never consume wheel or touch events.
   const reduced = () => document.body.classList.contains('still');
-  let top=0, travel=0, current=-1;
+  const lists=explanation.querySelectorAll('.decisions');
+  let top=0, travel=0, current=-1, step=-1;
   function draw(value) {
     const amount = Math.round(value*1000)/1000;
     if (amount===current) return;
@@ -347,6 +367,14 @@
     // A small change in viewing angle follows the lift and settles on the labels.
     render(amount,Math.sin(Math.PI*amount)*.28);
     stage.dataset.separation = Math.round(amount*100);
+    const next=Math.min(2, Math.floor(amount*3));
+    if (next!==step) {
+      for (const list of lists) {
+        if (step>=0) list.children[step].classList.remove('current-step');
+        list.children[next].classList.add('current-step');
+      }
+      step=next;
+    }
     stage.classList.add('ready');
   }
   function scrub() {

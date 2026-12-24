@@ -65,7 +65,7 @@
     <div class="intro">
       <p class="label"><i></i>Windows x64 <span aria-hidden="true">/</span> Free &amp; open source</p>
       <h1 id="title"><span>Find the cores</span> <span>running <em>hot<b>.</b></em></span></h1>
-      <p class="lede">Track temperature, load and clock speed from your Windows tray. See when Windows moves a busy thread to a cooler core.</p>
+      <p class="lede">Track temperature, load and clock speed from your Windows tray. When a core stays hot, ThermalCore can ask Windows to move a busy thread.</p>
       <a class="watch" href="#recording"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><path d="M10 7.5v9L17 12Z" fill="currentColor"/></svg>Watch replay</a>
       <!-- current-pack -->
 <a class="primary" href="packs/thermalcore-pack-7.zip">Download for Windows</a>
@@ -173,7 +173,7 @@
         <p class="method">Temperature change over 1.10 seconds in this test. Your results will vary.</p>
         <a class="evidence" href="https://github.com/pranavprasad25/ThermalCore/blob/29bd44000a24b29f5a48f0fdd7057d207745e58c/examples/traces/windows-i7-13620h-migration.csv">View original CSV <span aria-hidden="true">↗</span></a>
       </div>
-      <figure class="trace" aria-label="Temperature and load replay of thread 10320">
+      <figure id="replay" class="trace" aria-label="Temperature and load replay of thread 10320">
         <figcaption class="trace-head">
           <div class="metrics" role="group" aria-label="Chart measurement" hidden>
             <button type="button" aria-pressed="true" id="temperature">Temperature</button>
@@ -248,12 +248,26 @@
       <div class="explain">
         <p class="label"><i></i>How it works</p>
         <h2 id="how-title">When should a <br>thread move?</h2>
-        <p class="prose">A busy core hits 88 °C while another sits at 64 °C. Here’s how ThermalCore handles that example with individual core sensors.</p>
-        <ol class="decisions">
-          <li><h3>Wait out the spike</h3><p>Above 85 °C, a core needs at least 45% load. ThermalCore waits for two seconds of sustained activity and at least three readings.</p></li>
-          <li><h3>Check the other core</h3><p>At 21% load, the second core has room. ThermalCore checks the performance class, available threads and fresh readings before suggesting a move.</p></li>
-          <li><h3>Confirm the handoff</h3><p>Windows chooses where the thread runs. A second trace has to see it on the new core before the tray reports a handoff.</p></li>
-        </ol>
+        <div class="sensors" role="group" aria-label="Temperature sensor coverage" hidden>
+          <button type="button" aria-pressed="true" aria-controls="per-core">Per-core sensors</button>
+          <button type="button" aria-pressed="false" aria-controls="whole-cpu">One CPU sensor</button>
+        </div>
+        <div id="per-core">
+          <p class="prose">In the sample above, Core 05 hits 88 °C at 89% load. Core 07 sits at 64 °C and 21% load.</p>
+          <ol class="decisions">
+            <li><h3>Wait out the spike</h3><p>Above 85 °C, ThermalCore looks for at least 45% load sustained for two seconds across three or more readings.</p></li>
+            <li><h3>Find a cooler core</h3><p>Core 07 is 24 °C cooler. ThermalCore checks that both cores have the same performance class and that Core 07 has room.</p></li>
+            <li><h3>Confirm the handoff</h3><p>Windows decides where the thread runs. ThermalCore reports a move only after it sees the thread on the new core.</p></li>
+          </ol>
+        </div>
+        <div id="whole-cpu" hidden>
+          <p class="prose">Now imagine a single reading of 88 °C for the entire CPU. Which core is hottest? The sensor can’t tell.</p>
+          <ol class="decisions">
+            <li><h3>Watch the load for longer</h3><p>Above 85 °C, Core 05 must stay at or above 70% load for seven seconds before a move is considered.</p></li>
+            <li><h3>Look for spare capacity</h3><p>At 21% load, Core 07 has room. It must also share Core 05’s last-level cache and performance class.</p></li>
+            <li><h3>Check where the thread ran</h3><p>A second trace can confirm a move to Core 07. With one sensor, there’s no way to confirm that Core 07 is cooler.</p></li>
+          </ol>
+        </div>
         <a class="more" href="#thresholds">See all scheduling rules ↓</a>
       </div>
       <figure class="drawing">
