@@ -110,6 +110,7 @@ frame.onload = async () => {
     for (const section of ['.hero','.record','.inside','.guide','.faq','.closing']) {
       assert($(section+' .word'),'Word motion in '+section);
     }
+    assert(!Array.from(d.querySelectorAll('main .word')).some(el=>el.textContent==='.'),'Orphan punctuation');
     const chart=$('.trace');
     const modes=d.querySelectorAll('.sensors button');
     modes[1].click();
@@ -313,21 +314,21 @@ def test_check_screens(tmp_path, capsys):
     <script>
     const mobile = location.search.includes('mobile');
     if(mobile) document.body.className='phone';
-    for(const id of ['model','guide','footer']) {
+    for(const id of ['hero','lab','guide']) {
       const frame=document.createElement('iframe');
-      frame.width=mobile?375:1320;
-      frame.height=mobile?1040:850;
+      frame.width=mobile?360:860;
+      frame.height=mobile?1000:770;
       frame.src='index.html';
       frame.onload=()=>setTimeout(()=>{
         const d=frame.contentDocument;
-        d.querySelector('#enable-motion').click();
+        if (mobile || id!=='hero') d.querySelector('#enable-motion').click();
+        else if(d.querySelector('#enable-motion').hidden) d.querySelector('#motion-toggle').click();
         d.activeElement.blur();
-        if(id==='model') d.querySelectorAll('.sensors button')[1].click();
-        if(id==='footer') d.querySelector('.faq details').open=true;
+        if(mobile && id==='lab') d.querySelector('#load').click();
         const w=frame.contentWindow;
-        const target=d.querySelector(id==='footer'?'footer':id==='hero'?'.hero':id==='guide'?'#guide':'.drawing');
+        const target=d.querySelector(id==='footer'?'footer':id==='hero'?'.hero':id==='lab'?'#recording':'#guide');
         const top=target.getBoundingClientRect().top;
-        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*(mobile?.90:.60):top-78;
+        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*.90:top-78;
         w.scrollTo({top:position,behavior:'instant'});
         if(id==='footer'){
           const mark=d.querySelector('.signature');
@@ -360,8 +361,8 @@ def test_check_screens(tmp_path, capsys):
                     print("TC_"+label+" "+data[i:i+4096])
         try:
             if sys.version_info.minor == 13:
-                snap("WIDE", "review.html", 1320, 2550, .80)
-                snap("PHONE", "review.html?mobile", 1133, 1040, 1)
+                snap("WIDE", "review.html", 860, 2310, .85)
+                snap("PHONE", "review.html?mobile", 1088, 1000, 1)
         finally:
             server.shutdown()
             thread.join()
