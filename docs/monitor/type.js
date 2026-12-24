@@ -117,22 +117,22 @@
   // Varying the weight never changes the footer's size or moves adjacent links.
   const mark=document.querySelector('.signature');
   const name=mark.textContent;
-  let letters=[], markFrame=0, cursor=null;
+  let letters=[], cursor=null;
   function weight() {
-    markFrame=0;
     const box=mark.getBoundingClientRect();
+    const off=motionOff();
     const x=cursor ? (cursor.x-box.left)/box.width : -1;
     const y=cursor ? (cursor.y-box.top)/box.height : -1;
     for (const {glyph,centre} of letters) {
       const distance=Math.hypot((x-centre)*5.1,(y-.5)*.84);
-      const near=motionOff()?0:clamp(1-distance);
+      const near=off?0:clamp(1-distance);
       const level=Math.round(420+480*near*near*(3-2*near));
       if (glyph.style.fontWeight!==String(level)) glyph.style.fontWeight=level;
     }
   }
   function updateMark(event) {
     cursor=event?{x:event.clientX,y:event.clientY}:null;
-    if (!markFrame) markFrame=requestAnimationFrame(weight);
+    weight();
   }
   function signature() {
     const measure=document.createElement('canvas').getContext('2d');

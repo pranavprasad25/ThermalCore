@@ -104,7 +104,7 @@ frame.onload = async () => {
       await scroll(figure,top+travel*.15);
       assert(range()===0 && stage.classList.contains('ready'),'Closed '+width);
       await scroll(figure,top-travel*.35);
-      assert(range()>35 && range()<65,'Midpoint '+width+' at '+range());
+      assert(range()>35 && range()<65,'Midpoint '+width+' at '+range()+' rect '+figure.getBoundingClientRect().top+' top '+stage.style.top+' scroll '+screen.scrollY+' travel '+travel);
       const before=range();
       stage.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',clientX:1,clientY:1}));
       await wait(70);
@@ -130,7 +130,7 @@ frame.onload = async () => {
       clientX:bounds.left+bounds.width*.5,clientY:bounds.top+bounds.height*.5
     }));
     await wait(100);
-    assert(Number(glyphs[5].style.fontWeight)>730 && Number(glyphs[0].style.fontWeight)<500,'Local boldness');
+    assert(Number(glyphs[5].style.fontWeight)>730 && Number(glyphs[0].style.fontWeight)<500,'Local boldness '+glyphs[5].style.fontWeight);
     mark.dispatchEvent(new PointerEvent('pointerleave'));
     await wait(100);
     assert(Number(glyphs[5].style.fontWeight)===420,'Reset weight');
@@ -247,7 +247,7 @@ def test_check_screens(tmp_path, capsys):
     <script>
     const mobile = location.search.includes('mobile');
     if(mobile) document.body.className='phone';
-    for(const id of ['recording','model','footer']) {
+    for(const id of ['hero','model','footer']) {
       const frame=document.createElement('iframe');
       frame.width=mobile?390:1320;
       frame.height=mobile?1040:850;
@@ -255,10 +255,11 @@ def test_check_screens(tmp_path, capsys):
       frame.onload=()=>setTimeout(()=>{
         const d=frame.contentDocument;
         d.querySelector('#enable-motion').click();
+        d.activeElement.blur();
         const w=frame.contentWindow;
-        const target=d.querySelector(id==='footer'?'footer':id==='recording'?'#recording':'.drawing');
+        const target=d.querySelector(id==='footer'?'footer':id==='hero'?'.hero':'.drawing');
         const top=target.getBoundingClientRect().top;
-        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*.92:top-90;
+        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*.38:top-90;
         w.scrollTo({top:position,behavior:'instant'});
         if(id==='footer'){
           const mark=d.querySelector('.signature');

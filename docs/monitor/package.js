@@ -339,7 +339,7 @@
 
   // The frame is a function of page position. Never consume wheel or touch events.
   const reduced = () => document.body.classList.contains('still');
-  let top=0, travel=0, frame=0, current=-1;
+  let top=0, travel=0, current=-1;
   function draw(value, force=false) {
     const amount = Math.round(value*1000)/1000;
     if (amount===current && !force) return;
@@ -350,21 +350,18 @@
     stage.classList.add('ready');
   }
   function scrub() {
-    frame=0;
     if (reduced()) return;
     const offset = top-figure.getBoundingClientRect().top;
     // Let the package settle into view, then hold it open for the last fifth.
     const progress=clamp((offset/travel+.10)/.90);
     draw(progress*progress*(3-2*progress));
   }
-  function schedule() {
-    if (!frame && !reduced()) frame=requestAnimationFrame(scrub);
-  }
   function layout() {
     const height=stage.offsetHeight;
     const available=document.documentElement.clientHeight;
-    top=Math.max(88, Math.round((available-height+64)/2));
-    travel=Math.round(Math.max(220,Math.min(550,available*(innerWidth > 840 ? .47 : .34))));
+    const centre=Math.round((available-height+64)/2);
+    top=Math.max(88,innerWidth>840?centre:Math.min(centre,Math.round(available*.24)));
+    travel=Math.round(Math.max(220,Math.min(550,available*(innerWidth > 840 ? .47 : .27))));
     figure.style.setProperty('--travel',reduced()?'0px':travel+'px');
     stage.style.top=top+'px';
     const textTop=Math.round((available-explanation.offsetHeight+64)/2);
@@ -398,7 +395,7 @@
   resize.observe(document.body);
   document.addEventListener('motionchange',preference);
   addEventListener('resize',layout);
-  addEventListener('pageshow',schedule);
-  addEventListener('scroll',schedule,{passive:true});
+  addEventListener('pageshow',scrub);
+  addEventListener('scroll',scrub,{passive:true});
   preference();
 })();
