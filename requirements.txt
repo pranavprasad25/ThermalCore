@@ -1,4 +1,6 @@
 # Optional for --show and --output. Terminal simulation uses the standard library.
 matplotlib>=3.6
-# Pillow 13 fixes advisories affecting the last release available for Python 3.10.
-Pillow>=13.0.0
+# CVE-2026-137940. Limit the temporary wheel source to Pillow and prefer the
+# stable 13.1 release as soon as it is published. Do not opt into 13.2 previews.
+--find-links https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pillow/
+Pillow>=13.1.0.dev0,<13.2.0.dev0

@@ -52,8 +52,11 @@ jobs:
         name: Audit installed Python dependencies
         shell: bash
         run: |
+          python -m pip check
+          python tools/check_pillow.py
+          # OSV can audit version ranges for upstream wheels absent from PyPI.
           python -m pip freeze > "$RUNNER_TEMP/thermalcore-dependencies.txt"
-          pipx run --spec pip-audit==2.10.1 pip-audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/thermalcore-dependencies.txt"
+          pipx run --spec pip-audit==2.10.1 pip-audit --vulnerability-service osv --strict --no-deps --disable-pip -r "$RUNNER_TEMP/thermalcore-dependencies.txt"
       - name: Scan Python source for security issues
         if: matrix.python-version == '3.13'
         run: pipx run --spec bandit==1.9.4 bandit -r src examples thermoshift.py --severity-level medium

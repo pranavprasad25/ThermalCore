@@ -53,3 +53,15 @@ Read the [security and privacy guide](SECURITY.md) or [report a vulnerability pr
 ## Source and builds
 
 The [Windows source](windows/) includes the tray app, sensor service, WiX installer and handoff tests. The [packaging guide](windows/packs.md) covers building a pack and publishing a grouped release.
+
+### Optional Python simulator
+
+Terminal simulations work without extra packages. For the graphical dashboard on Windows x64, use a fresh Python 3.11+ virtual environment and run the following from the repository root.
+
+```powershell
+python -m pip install --no-cache-dir -r requirements.txt
+python tools/check_pillow.py
+python thermoshift.py simulate --cores 4 --steps 10 --output dashboard.png
+```
+
+Pillow 13.0.0 is affected by [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9). Until the stable 13.1 release reaches PyPI, the graphics requirements accept Pillow’s own 13.1 development wheels from Scientific Python. The check rejects builds from before the [upstream fix](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08). The Windows tray app and website run independently of this simulator.
