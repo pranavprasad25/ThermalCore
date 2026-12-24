@@ -209,7 +209,7 @@ def test_check_screens(tmp_path, capsys):
     share = f"""<!doctype html><meta charset="utf-8">
     <link rel="stylesheet" href="monitor/site.css"><style>
     body {{ display:grid;grid-template-columns: 52% 48%;height:630px;align-items:center;padding:0 52px 0 76px; }}
-    .board {{width:620px; margin-left:-68px;}}.wordmark {{font-size:30px;gap:12px}}
+    .board {{width:620px; margin-left:-68px;}}.wordmark {{font-size:30px;gap:12px;text-decoration:none}}
     .wordmark img {{width:44px;height:44px}}h1{{font-size:76px;margin-block:64px 32px;}}
     .label{{font-size:16px;margin:0;}}.probe{{font-size:14px;}}
     </style><section>{brand}<h1>Find the cores<br>running hot<span style="color:#ff702e">.</span></h1>
@@ -223,9 +223,15 @@ def test_check_screens(tmp_path, capsys):
       c.width = img.width*scale;
       c.height = img.height*scale;
       c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-      document.body.innerText = c.toDataURL('image/jpeg',img.width===1200 ? .9 : .78);
+      document.body.innerText = c.toDataURL('image/jpeg',img.width===1200 ? .84 : .78);
     };</script></body>""", encoding="utf8")
     (site / 'share.html').write_text(share, encoding='utf8')
+    (site / "phone.html").write_text("""<!doctype html>
+    <style>body { margin:0; display:flex;background:#444;gap:4px; } iframe { border:none; width:390px;flex:none; }</style>
+    <iframe src="index.html" height="1870"></iframe>
+    <iframe src="index.html" height="844" onload="this.contentDocument.querySelector('#menu').click()"></iframe>
+    <iframe src="index.html#model" height="1870" onload="this.contentDocument.querySelector('#explode').click()"></iframe>
+    """, encoding="utf8")
     handler = partial(SimpleHTTPRequestHandler, directory=site)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -248,9 +254,8 @@ def test_check_screens(tmp_path, capsys):
                     print("TC_"+label+" "+data[i:i+4096])
         try:
             if sys.version_info.minor == 13:
-                snap("WIDE", "index.html", 1366, 3680, .75)
                 snap("SHARE", "share.html", 1200, 630, 1)
-                snap("MOBILE", "index.html", 390, 1750, 1)
+                snap("MOBILE", "phone.html", 1178, 1870, 1)
         finally:
             server.shutdown()
             thread.join()
