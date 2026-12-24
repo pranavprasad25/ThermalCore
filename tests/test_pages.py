@@ -34,7 +34,7 @@ frame.onload = async () => {
     for(const link of d.querySelectorAll('a[href^="#"]')) {
       assert(d.getElementById(link.hash.slice(1)), 'Anchor '+link.hash);
     }
-    for (const width of [320,375,390,414,768,840,860,1024,1181,1366,1550]) {
+    for (const width of [320,375,390,414,768,840,841,860,1001,1024,1181,1366,1550]) {
       frame.width = width;
       await wait(90);
       const viewport = d.documentElement.clientWidth;
@@ -45,6 +45,12 @@ frame.onload = async () => {
       }
       const cta = $('.primary');
       assert(cta.getBoundingClientRect().bottom<680 && cta.scrollWidth<=cta.clientWidth+1, 'Download '+width);
+      const watch=$('.watch');
+      assert(watch.hash===(width<=840?'#replay':'#recording') && watch.getBoundingClientRect().right<=viewport,'Replay link '+width);
+      if (width>840) {
+        const menu=$('#navigation').getBoundingClientRect();
+        assert(menu.left>$('.wordmark').getBoundingClientRect().right && menu.right<$('.tools').getBoundingClientRect().left,'Header overlap '+width);
+      }
       if (width <= 840) {
         $('#menu').click();
         const menuBox = $('#menu').getBoundingClientRect();
@@ -78,6 +84,16 @@ frame.onload = async () => {
     const data = canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
     assert(data.filter((v,i)=> i%4===3 && v>0).length > 35000, 'Blank canvas');
     assert(!$('#scatter').hidden, 'Scatter disabled');
+    assert(canvas.getAttribute('aria-valuenow')==='5' && $('.probe b').textContent==='88 °C','Hottest core');
+    $('#next-core').click();
+    assert(canvas.getAttribute('aria-valuenow')==='6' && $('.probe b').textContent==='80 °C','Core advance');
+    canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'End'}));
+    assert(canvas.getAttribute('aria-valuenow')==='15','Keyboard inspect');
+    $('#prev-core').click();
+    assert(canvas.getAttribute('aria-valuenow')==='14','Previous core');
+    canvas.dispatchEvent(new PointerEvent('pointermove',{clientX:canvas.getBoundingClientRect().left+canvas.clientWidth*.486,
+      clientY:canvas.getBoundingClientRect().top+canvas.clientHeight*.327,pointerType:'mouse'}));
+    assert(canvas.getAttribute('aria-valuenow')==='5', 'Inspect by coordinates');
     $('#scatter').click();
     assert($('.disturbed'), 'Scatter did not respond');
     const stage = $('.assembly');
@@ -94,7 +110,13 @@ frame.onload = async () => {
     for (const section of ['.hero','.record','.inside','.guide','.faq','.closing']) {
       assert($(section+' .word'),'Word motion in '+section);
     }
+    assert(!Array.from(d.querySelectorAll('main .word')).some(el=>el.textContent==='.'),'Orphan punctuation');
     const chart=$('.trace');
+    const modes=d.querySelectorAll('.sensors button');
+    modes[1].click();
+    assert($('#per-core').hidden && !$('#whole-cpu').hidden && modes[1].getAttribute('aria-pressed')==='true','CPU sensor');
+    modes[0].click();
+    assert(!$('#per-core').hidden && $('#whole-cpu').hidden && modes[0].getAttribute('aria-pressed')==='true','Per-core sensors');
     for (const width of [1366,390]) {
       // Flush the resized frame before sampling the new sticky offsets.
       frame.width=width;
@@ -114,6 +136,7 @@ frame.onload = async () => {
       await wait(70);
       assert(range()===before,'Pointer over assembly changed the pose');
       await scroll(figure,top-travel*.94);
+      assert($('#per-core li:last-child.current-step') && $('#whole-cpu li:last-child.current-step'),'Last step '+width);
       assert(range()===100 && Math.abs(stage.getBoundingClientRect().top-top)<3,'Open '+width);
       await scroll(figure,top+travel*.2);
       assert(range()===0,'Reverse '+width);
@@ -150,10 +173,47 @@ frame.onload = async () => {
     assert($('#status').textContent.includes('Moved to CPU 4') && $('#first').textContent==='57.5 °C', 'Handoff');
     seek(6);
     assert($('#first').textContent==='50.5 °C' && $('#second').textContent==='59.5 °C', 'Sample');
+    $('#load').click();
+    assert($('#first').textContent==='27%' && $('#second').textContent==='49%', 'Switch measurement');
+    $('#handoff').click();
+    assert($('#first').textContent==='43%' && $('#second').textContent==='18%', 'Jump to move');
+    $('#temperature').click();
+    assert($('#elapsed').textContent==='5.51 s' && $('#first').textContent==='57.5 °C', 'Retain timestamp');
+    $('#rate').click();
+    assert($('#rate').textContent==='2×','Playback speed');
     seek(10);
     assert($('#elapsed').textContent==='11.02 s', 'Last reading');
     $('.samples summary').click();
     assert($('.samples').open && d.querySelectorAll('tbody tr').length===11,'Raw data');
+    const picker=$('.file-check input');
+    const fileTest=async file=>{
+      const transfer=new DataTransfer();
+      transfer.items.add(file);
+      picker.files=transfer.files;
+      picker.dispatchEvent(new Event('change'));
+      // Chrome advances timers in virtual time while Web Crypto uses a real worker.
+      // Yield actual event-loop turns and wait for the checker to update its result.
+      const panel=$('.file-check');
+      const turns=new MessageChannel();
+      try {
+        for (let n=0; n<20000; n++) {
+          if (panel.dataset.result) return panel.dataset.result;
+          await new Promise(done=>{
+            turns.port1.onmessage=done;
+            turns.port2.postMessage(null);
+          });
+        }
+        throw Error('File check unfinished: '+panel.querySelector('output').textContent);
+      } finally {
+        turns.port1.close();
+        turns.port2.close();
+      }
+    };
+    assert(await fileTest(new File(['other bytes'],'pack.zip'))==='mismatch','Detect wrong archive');
+    const response=await fetch($('.primary').getAttribute('href'));
+    assert(response.ok,'Release download '+response.status);
+    const dataZip=await response.blob();
+    assert(await fileTest(new File([dataZip],'download.zip'))==='match','Verify release');
     $('.more').click();
     assert($('#thresholds').open, 'Deep link');
     assert($('.primary').getAttribute('href').startsWith('packs/'), 'Download link');
@@ -170,6 +230,9 @@ def test_pages_in_chrome(tmp_path):
     site.mkdir()
     shutil.copytree(PAGES / "monitor", site / "monitor")
     shutil.copy(PAGES / "index.html", site)
+    (site / "packs").mkdir()
+    pack = re.search(r'class="primary" href="(packs/[^"]+)"', (PAGES / "index.html").read_text(encoding="utf8"))[1]
+    shutil.copy(PAGES / pack, site / pack)
     (site / "check.html").write_text(CHECK, encoding="utf-8")
     handler = partial(SimpleHTTPRequestHandler, directory=site)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -194,7 +257,7 @@ def test_replay_matches_recording():
     with trace.open(encoding="utf8", newline="") as stream:
         # Use the move event when two readings share a timestamp.
         samples = {row['elapsed_s']: row for row in csv.DictReader(stream)}
-    cols = ('elapsed_s', 'observed_cpu', 'channel_1_C', 'channel_2_C')
+    cols = ('elapsed_s', 'observed_cpu', 'channel_1_C', 'channel_2_C', 'channel_1_load_pct', 'channel_2_load_pct')
     expected = [[float(row[key]) for key in cols] for row in samples.values()]
     html = (PAGES / 'index.html').read_text(encoding="utf8")
     rows = html.split('<tbody>')[1].split('</tbody>')[0]

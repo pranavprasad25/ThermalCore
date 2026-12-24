@@ -21,19 +21,25 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="font" href="monitor/Geist.woff2" type="font/woff2" crossorigin>
   <link rel="icon" href="monitor/thermalcore.ico">
-  <link rel="stylesheet" href="monitor/site.css?v=4">
-  <script src="monitor/navigation.js" defer></script>
-  <script src="monitor/site.js?v=4" defer></script>
-  <script src="monitor/replay.js?v=4" defer></script>
-  <script src="monitor/chip.js" defer></script>
-  <script src="monitor/package.js?v=4" defer></script>
-  <script src="monitor/type.js" defer></script>
+  <link rel="stylesheet" href="monitor/site.css?v=5">
+  <script src="monitor/navigation.js?v=5" defer></script>
+  <script src="monitor/site.js?v=5" defer></script>
+  <script src="monitor/replay.js?v=5" defer></script>
+  <script src="monitor/chip.js?v=5" defer></script>
+  <script src="monitor/package.js?v=5" defer></script>
+  <script src="monitor/type.js?v=5" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#content">Skip to content</a>
 <header class="mast">
   <div class="bar">
-    <a class="wordmark" href="./"><img src="monitor/thermalcore.ico" width="32" height="32" alt="">ThermalCore</a>
+    <a class="wordmark" href="./"><svg class="symbol" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="5" width="24" height="24" rx="5"/>
+          <path d="M10 2v3m7-3v3m7-3v3m-14 24v3m7-3v3m7-3v3M2 10h3m-3 7h3m-3 7h3m24-14h3m-3 7h3m-3 7h3"/>
+        </g>
+        <circle cx="17" cy="21" r="4.6" fill="currentColor"/>
+        <path d="M17 20V11" stroke="currentColor" stroke-linecap="round" stroke-width="4"/>
+      </svg>ThermalCore</a>
     <nav id="navigation" aria-label="Main navigation">
       <a href="#recording">Lab replay</a>
       <a href="#model">How it works</a>
@@ -45,20 +51,22 @@
       <button type="button" id="enable-motion" hidden>Enable motion</button>
       <a href="https://github.com/pranavprasad25/ThermalCore" aria-label="ThermalCore on GitHub">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39l-.01-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.93-.89-1.18-.89-1.18-.73-.49.05-.48.05-.48.8.05 1.23.82 1.23.82.71 1.22 1.87.87 2.33.67.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.55.74.55 1.49l-.01 2.2c0 .22.14.46.55.38A8 8 0 0 0 8 0Z"/></svg>
-        <span>GitHub ↗</span>
+        <span>GitHub <span aria-hidden="true">↗</span></span>
       </a>
       <button type="button" id="menu" aria-controls="navigation" aria-expanded="false" aria-label="Open menu" hidden>
         <span></span><span></span>
       </button>
     </div>
   </div>
+  <div class="reading-line" aria-hidden="true"></div>
 </header>
 <main id="content">
   <section class="hero wrap" id="download" aria-labelledby="title">
     <div class="intro">
-      <p class="label"><i></i>Windows x64 <span aria-hidden="true">/</span> Free and open source</p>
+      <p class="label"><i></i>Windows x64 <span aria-hidden="true">/</span> Free &amp; open source</p>
       <h1 id="title"><span>Find the cores</span> <span>running <em>hot<b>.</b></em></span></h1>
-      <p class="lede">During a build or render, see CPU temperature, load and clock speed in your Windows tray. ThermalCore can suggest a cooler core and show you when Windows moves the thread.</p>
+      <p class="lede">Track temperature, load and clock speed from your Windows tray. When a core stays hot, ThermalCore can ask Windows to move a busy thread.</p>
+      <a class="watch" href="#recording"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><path d="M10 7.5v9L17 12Z" fill="currentColor"/></svg>Watch replay</a>
       <!-- current-pack -->
 <a class="primary" href="packs/thermalcore-pack-7.zip">Download for Windows</a>
 <p class="filemeta">Pack 7 · Installer 3.1.1 · <a href="packs/catalog.json">Checksums</a></p>
@@ -67,6 +75,7 @@
     </div>
     <figure class="map">
       <div class="board">
+        <div class="field" aria-hidden="true"></div>
         <svg class="poster" viewBox="0 0 600 536" aria-hidden="true">
           <defs>
           <linearGradient id="lid" x2=".85" y2="1">
@@ -129,18 +138,24 @@
         </defs>
           <g class="finished"><use href="#socket"/><use href="#die"/><use href="#cover"/></g>
         </svg>
-        <canvas width="980" height="714" aria-label="Example 16-core heat map. Core 04 is the hottest at 88 degrees Celsius."></canvas>
+        <canvas width="980" height="714" aria-label="Illustrative 16-core heat map. Move or tap to inspect the sample temperatures."></canvas>
         <svg class="pointer" viewBox="0 0 700 510" aria-hidden="true">
-          <path d="M341 166 438 69H526" fill="none" stroke="#ff8945" stroke-width="1.3"/>
-          <circle cx="341" cy="166" r="12" fill="none" stroke="white"/>
-          <circle cx="341" cy="166" r="4" fill="#fff"/>
+          <path d="M341 166 438 54H516" fill="none" stroke="#ff965b" stroke-width="1.25"/>
+          <g transform="translate(341 166)"><circle r="13" fill="#1a0e07" fill-opacity=".38" stroke="#fff" stroke-width="1.5"/><circle r="4" fill="white"/></g>
         </svg>
-        <span class="probe">Core 04 &nbsp;<b>88 °C</b></span>
+        <span class="probe"><span>Core 05</span><b>88 °C</b></span>
       </div>
       <figcaption>
-        <span class="scale">Sample <i></i> 88 °C</span>
+        <div class="core-readout">
+          <span class="scale">Sample <i></i></span>
+          <span class="core-options" hidden>
+            <button id="prev-core" type="button" aria-label="Previous sample core">‹</button>
+            <span class="core-number">Core 05</span>
+            <button id="next-core" type="button" aria-label="Next sample core">›</button>
+          </span>
+        </div>
         <button type="button" id="scatter" hidden>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 2l13 9-6 .4-3.3 5.2z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Scatter particles
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 2l13 9-6 .4-3.3 5.2z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Scatter
         </button>
       </figcaption>
     </figure>
@@ -150,20 +165,27 @@
       <div class="intro-record">
         <p class="label"><i></i>Lab replay <span aria-hidden="true">/</span> Intel Core i7‑13620H</p>
         <h2 id="record-title">Follow the heat.</h2>
-        <p class="lead-in">At 5.51 seconds, a thread moved from CPU 2 to CPU 4. The next reading showed how the temperature changed on each core.</p>
+        <p class="lead-in">At 5.51 seconds, the test moved a thread from CPU 2 to CPU 4. Compare both cores one reading later.</p>
         <dl class="changes">
           <div><dt>CPU 2</dt><dd>−7<span> °C</span></dd></div>
           <div><dt>CPU 4</dt><dd>+5<span> °C</span></dd></div>
         </dl>
-        <p class="method">Change over 1.10 seconds in one controlled test. Results vary by workload and hardware.</p>
+        <p class="method">Temperature change over 1.10 seconds in this test. Your results will vary.</p>
         <a class="evidence" href="https://github.com/pranavprasad25/ThermalCore/blob/29bd44000a24b29f5a48f0fdd7057d207745e58c/examples/traces/windows-i7-13620h-migration.csv">View original CSV <span aria-hidden="true">↗</span></a>
       </div>
-      <figure class="trace" aria-label="Temperature replay of thread 10320">
-        <figcaption class="readouts">
-          <span class="plot hot"><span>CPU 2</span><b id="first">57.5 °C</b></span>
-          <span class="plot cool"><span>CPU 4</span><b id="second">54.5 °C</b></span>
+      <figure id="replay" class="trace" aria-label="Temperature and load replay of thread 10320">
+        <figcaption class="trace-head">
+          <div class="metrics" role="group" aria-label="Chart measurement" hidden>
+            <button type="button" aria-pressed="true" id="temperature">Temperature</button>
+            <button type="button" aria-pressed="false" id="load">Load</button>
+          </div>
           <span id="status" role="status">Moved to CPU 4</span>
         </figcaption>
+        <div class="readouts">
+          <span class="plot hot"><span>CPU 2</span><b id="first">57.5 °C</b></span>
+          <span class="plot cool"><span>CPU 4</span><b id="second">54.5 °C</b></span>
+          <button id="handoff" type="button" hidden>Jump to handoff <span aria-hidden="true">↗</span></button>
+        </div>
         <div class="chart" hidden>
           <div class="ticks" aria-hidden="true"><span>62 °C</span><span>55 °C</span><span>48 °C</span></div>
           <div class="plot-area">
@@ -193,26 +215,29 @@
           <div class="playback" hidden>
             <button id="play" type="button" aria-label="Play recording"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2v16l12-8Z"/></svg></button>
             <output id="elapsed" for="seek">5.51 s</output><span aria-hidden="true"> / 11.02 s</span>
+            <button type="button" id="rate" aria-label="Playback speed, 1 times">1×</button>
           </div>
           <details class="samples"><summary>Sample data</summary>
             <p>Thread 10320 was moved on a schedule. Core Temp recorded the sensor readings on this laptop.</p>
+            <div class="readings" tabindex="0" role="region" aria-label="Recorded samples">
             <table>
-              <caption>Recorded temperatures by logical processor</caption>
-              <thead><tr><th>Time (s)</th><th>Worker CPU</th><th>CPU 2 (°C)</th><th>CPU 4 (°C)</th></tr></thead>
+              <caption>Temperatures and load for the two processors</caption>
+              <thead><tr><th>Time (s)</th><th>Worker CPU</th><th>CPU 2 (°C)</th><th>CPU 4 (°C)</th><th>CPU 2 (%)</th><th>CPU 4 (%)</th></tr></thead>
               <tbody>
-              <tr><td>0.000</td><td>2</td><td>50.5</td><td>50.5</td></tr>
-              <tr><td>1.103</td><td>2</td><td>54.5</td><td>53.5</td></tr>
-              <tr><td>2.204</td><td>2</td><td>58.5</td><td>51.5</td></tr>
-              <tr><td>3.305</td><td>2</td><td>58.5</td><td>48.5</td></tr>
-              <tr><td>4.406</td><td>2</td><td>56.5</td><td>49.5</td></tr>
-              <tr><td>5.507</td><td>4</td><td>57.5</td><td>54.5</td></tr>
-              <tr><td>6.608</td><td>4</td><td>50.5</td><td>59.5</td></tr>
-              <tr><td>7.709</td><td>4</td><td>49.5</td><td>57.5</td></tr>
-              <tr><td>8.811</td><td>4</td><td>52.5</td><td>60.5</td></tr>
-              <tr><td>9.912</td><td>4</td><td>49.5</td><td>57.5</td></tr>
-              <tr><td>11.022</td><td>4</td><td>50.5</td><td>50.5</td></tr>
+              <tr><td>0.000</td><td>2</td><td>50.5</td><td>50.5</td><td>25</td><td>53</td></tr>
+              <tr><td>1.103</td><td>2</td><td>54.5</td><td>53.5</td><td>47</td><td>30</td></tr>
+              <tr><td>2.204</td><td>2</td><td>58.5</td><td>51.5</td><td>50</td><td>42</td></tr>
+              <tr><td>3.305</td><td>2</td><td>58.5</td><td>48.5</td><td>48</td><td>31</td></tr>
+              <tr><td>4.406</td><td>2</td><td>56.5</td><td>49.5</td><td>46</td><td>23</td></tr>
+              <tr><td>5.507</td><td>4</td><td>57.5</td><td>54.5</td><td>43</td><td>18</td></tr>
+              <tr><td>6.608</td><td>4</td><td>50.5</td><td>59.5</td><td>27</td><td>49</td></tr>
+              <tr><td>7.709</td><td>4</td><td>49.5</td><td>57.5</td><td>0</td><td>64</td></tr>
+              <tr><td>8.811</td><td>4</td><td>52.5</td><td>60.5</td><td>2</td><td>61</td></tr>
+              <tr><td>9.912</td><td>4</td><td>49.5</td><td>57.5</td><td>1</td><td>55</td></tr>
+              <tr><td>11.022</td><td>4</td><td>50.5</td><td>50.5</td><td>0</td><td>59</td></tr>
               </tbody>
             </table>
+            </div>
           </details>
         </div>
       </figure>
@@ -223,12 +248,26 @@
       <div class="explain">
         <p class="label"><i></i>How it works</p>
         <h2 id="how-title">When should a <br>thread move?</h2>
-        <p class="prose">A busy core hits 88 °C while another sits at 64 °C. Here’s how ThermalCore handles that example with individual core sensors.</p>
-        <ol class="decisions">
-          <li><h3>Wait out the spike</h3><p>Above 85 °C, a core needs at least 45% load. ThermalCore waits for two seconds of sustained activity and at least three readings.</p></li>
-          <li><h3>Check the other core</h3><p>At 21% load, the second core has room. ThermalCore checks the performance class, available threads and fresh readings before suggesting a move.</p></li>
-          <li><h3>Confirm the handoff</h3><p>Windows chooses where the thread runs. A second trace has to see it on the new core before the tray reports a handoff.</p></li>
-        </ol>
+        <div class="sensors" role="group" aria-label="Temperature sensor coverage" hidden>
+          <button type="button" aria-pressed="true" aria-controls="per-core">Per-core sensors</button>
+          <button type="button" aria-pressed="false" aria-controls="whole-cpu">One CPU sensor</button>
+        </div>
+        <div id="per-core">
+          <p class="prose">In the sample above, Core 05 hits 88 °C at 89% load. Core 07 sits at 64 °C and 21% load.</p>
+          <ol class="decisions">
+            <li><h3>Wait out the spike</h3><p>Above 85 °C, ThermalCore looks for at least 45% load sustained for two seconds across three or more readings.</p></li>
+            <li><h3>Find a cooler core</h3><p>Core 07 is 24 °C cooler. ThermalCore checks that both cores have the same performance class and that Core 07 has room.</p></li>
+            <li><h3>Confirm the handoff</h3><p>Windows decides where the thread runs. ThermalCore reports a move only after it sees the thread on the new core.</p></li>
+          </ol>
+        </div>
+        <div id="whole-cpu" hidden>
+          <p class="prose">Now imagine a single reading of 88 °C for the entire CPU. Which core is hottest? The sensor can’t tell.</p>
+          <ol class="decisions">
+            <li><h3>Watch the load for longer</h3><p>Above 85 °C, Core 05 must stay at or above 70% load for seven seconds before a move is considered.</p></li>
+            <li><h3>Look for spare capacity</h3><p>At 21% load, Core 07 has room. It must also share Core 05’s last-level cache and performance class.</p></li>
+            <li><h3>Check where the thread ran</h3><p>A second trace can confirm a move to Core 07. With one sensor, there’s no way to confirm that Core 07 is cooler.</p></li>
+          </ol>
+        </div>
         <a class="more" href="#thresholds">See all scheduling rules ↓</a>
       </div>
       <figure class="drawing">
@@ -254,7 +293,7 @@
           </svg>
         </div>
         <h3>Extract the pack</h3>
-        <p>Quit any older copy in the tray. Choose <b>Extract All</b> on the downloaded ZIP so the setup script and installer stay together.</p>
+        <p>Quit any older copy in the tray. Right-click the ZIP and choose <b>Extract All</b> to keep the setup script and installer together.</p>
       </article>
       <article>
         <div class="diagram"><span>02</span>
@@ -276,7 +315,7 @@
           </svg>
         </div>
         <h3>Start monitoring</h3>
-        <p>Click the tray logo and choose <b>Yes</b>. Close the panel during your build. Reopen it to see the last handoff or choose <b>Stop monitoring</b>.</p>
+        <p>Choose <b>Yes</b> when you open the tray icon. Close the panel during a build, then reopen it to see the last handoff or stop monitoring.</p>
       </article>
     </div>
   </section>
@@ -344,7 +383,7 @@
 <div class="reflection" aria-hidden="true"></div>
 <svg class="filters" aria-hidden="true" width="0" height="0">
   <filter id="bend" primitiveUnits="objectBoundingBox" x="-15%" y="-20%" width="130%" height="140%" color-interpolation-filters="sRGB">
-    <feImage href="monitor/bend.svg" x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="wave"/>
+    <feImage href="monitor/bend.svg" x="-.04" y="-.15" width="1.08" height="1.3" preserveAspectRatio="none" result="wave"/>
     <feDisplacementMap in="SourceGraphic" in2="wave" scale="0" xChannelSelector="R" yChannelSelector="G"/>
   </filter>
 </svg>

@@ -1,6 +1,19 @@
 (() => {
   'use strict';
 
+  // Illustrative measurements on the sixteen tiles, independent of the lab CSV.
+  const readings = [
+    [62,17],[71,44],[66,35],[56,12],
+    [82,74],[88,89],[80,68],[64,21],
+    [81,76],[83,82],[78,65],[60,16],
+    [76,56],[77,61],[63,24],[54,8]
+  ];
+  function project(x,y,z) {
+    const p=1+(1.39*x+1.96*y)*.00058;
+    return [350+(3.52*x-2.50*y)*p,240+(1.39*x+1.96*y-z)*p];
+  }
+  const centres=readings.map((_,i)=>project(-27.175+(i%4)*17.8,-27.175+Math.floor(i/4)*17.8,42));
+
   // Coordinates are in a 700 × 510 view. Build the package from back to front.
   function makeChip(count) {
     let seed = 317;
@@ -11,16 +24,15 @@
     const points = new Float32Array(150000 * 5);
     let used = 0;
     const steel = [193, 206, 220], silver = [238, 241, 246];
-    const graphite = [105, 123, 147], copper = [255, 104, 28];
-    const orange = [255, 61, 4], fire = [255, 132, 23], ice = [165, 185, 208];
-    const xScale = 3.52, yScale = 2.50;
+    const graphite = [114, 135, 156], copper = [255, 125, 54];
+    const orange = [255, 76, 6], fire = [255, 150, 35], ice = [154, 184, 215];
+    
     function point(x, y, z, rgb, intensity, dust = 0) {
       const light = intensity * (.55 + rand() * .76);
       const r = dust || (rand() < .04 ? 6 * rand() : .38);
-      const u = xScale * x - yScale * y, v = 1.39 * x + 1.96 * y - z;
-      const perspective = 1 + (v + z) * .00058;
-      points[used++] = 350 + u * perspective + (rand() - .5) * r;
-      points[used++] = 240 + v * perspective + (rand() - .5) * r;
+      const [u,v]=project(x,y,z);
+      points[used++] = u + (rand() - .5) * r;
+      points[used++] = v + (rand() - .5) * r;
       points[used++] = rgb[0] * light;
       points[used++] = rgb[1] * light;
       points[used++] = rgb[2] * light;
@@ -88,7 +100,7 @@
     for (let i=0;i<2300;i++) point(72*rand()-36,72*rand()-36,12,graphite,.59);
     // Neighboring cores share a thermal gradient. Fine interconnects catch the light.
     const palette = [graphite,ice,steel,[237,191,160],copper,orange,fire];
-    const heat = [1,3,2,0, 5,6,5,2, 5,5,4,1, 4,4,1,0];
+    const heat=readings.map(([c])=>[58,64,70,76,80,86].filter(t=>c>=t).length);
     for (let row = 0; row < 4; row++) {
       for (let col = 0; col < 4; col++) {
         const x = -35 + col * 17.8, y = -35 + row * 17.8, w = 15.65;
@@ -96,12 +108,18 @@
         sides(x,y,z,w,w,27,rgb,.65,1.45);
         rim(x,y,z,w,w,rgb,1.65,5.6);
         rim(x+.64,y+.64,z,w-1.28,w-1.28,rgb,.82,3);
-        for (let i = 0; i < 1820; i++) {
+        // Cache banks and two logic blocks, with a fine bus down the die.
+        for (let bank=0; bank<4; bank++) {
+          rim(x+1,y+1+bank*3.48,z,5.3,2.76,rgb,1.22,3.5);
+        }
+        rim(x+7.5,y+1,z,7,8.2,rgb,1.32,3.5);
+        rim(x+7.5,y+10,z,7,4.3,rgb,1.13,3);
+        for (let i = 0; i < 1480; i++) {
           const u = rand(), v = rand();
           const circuit = (Math.floor(u * 25) % 6 === 0 || Math.floor(v * 22) % 7 === 0);
-          const intensity = (circuit ? .62 : 1) * (.72 + level * .10);
+          const intensity = (circuit ? .30 : 1) * (.70 + level * .12);
           const bright = level === 6 && Math.hypot(u-.45,v-.52) < .42;
-          point(x+u*w,y+v*w,z,bright ? [255,219,154] : rgb,intensity);
+          point(x+u*w,y+v*w,z,bright ? [255,201,118] : rgb,intensity);
         }
         for (let j = 0; j < 7; j++) {
           line(x+1.2+j*2.3,y+w,z,0,0,-26,rgb,.75,2);
@@ -162,16 +180,27 @@
       canvas.width = 700;
       canvas.height = 510;
     }
-    const count = small ? 48000 : 90000;
+    const count = small ? 58000 : 90000;
     const points = makeChip(count);
     const offsets = new Float32Array(4 * count);
     const frame = ctx.createImageData(canvas.width, canvas.height);
+    const haze = document.createElement('canvas');
+    haze.width=210;
+    haze.height=153;
+    haze.className='bloom';
+    haze.setAttribute('aria-hidden','true');
+    const glow = haze.getContext('2d');
+    canvas.after(haze);
     let tick = 0, lastTime = 0, lastImpulse = 0;
     let cursor = null, previous = null;
 
     function draw() {
       paint(frame, points, offsets);
       ctx.putImageData(frame, 0, 0);
+      if (glow) {
+        glow.clearRect(0,0,210,153);
+        glow.drawImage(canvas,0,0,210,153);
+      }
     }
     function settle() {
       cancelAnimationFrame(tick);
@@ -179,7 +208,7 @@
       lastTime = 0;
       cursor = previous = null;
       offsets.fill(0);
-      board.classList.remove('disturbed');
+      board.classList.remove('disturbed','burst');
       draw();
     }
     function update(now) {
@@ -194,6 +223,7 @@
       const dx = cursor ? cursor.x - start.x : 0;
       const dy = cursor ? cursor.y - start.y : 0;
       const pathLength = dx*dx + dy*dy || 1;
+      const pushX = Math.tanh(dx/65)*.54, pushY = Math.tanh(dy/65)*.54;
       const radius = cursor?.radius || 0;
       for (let i = 0, k = 0; i < points.length; i += 5, k += 4) {
         let x = offsets[k], y = offsets[k+1], vx = offsets[k+2], vy = offsets[k+3];
@@ -205,8 +235,8 @@
           if (r2 < radius*radius) {
             const r = Math.sqrt(r2) + .01;
             const force = (1-r/radius) * (.55 + (i % 67)/67) * cursor.strength;
-            vx += (rx/r - .14*ry/r + Math.tanh(dx/65)*.54) * force;
-            vy += (ry/r + .14*rx/r + Math.tanh(dy/65)*.54) * force;
+            vx += (rx/r - .14*ry/r + pushX) * force;
+            vy += (ry/r + .14*rx/r + pushY) * force;
           }
         }
         vx = (vx - x * .033 * dt) * damping;
@@ -229,10 +259,57 @@
       board.classList.add('disturbed');
       if (!tick) tick = requestAnimationFrame(update);
     }
+    const pointer=board.querySelector('.pointer');
+    const label=board.querySelector('.probe');
+    const counter=document.querySelector('.core-number');
+    const options=document.querySelector('.core-options');
+    let selected=-1;
+    function select(i) {
+      i=(i+16)%16;
+      if (selected===i) return;
+      selected=i;
+      const [temp,load]=readings[i];
+      const [x,y]=centres[i];
+      const id=String(i).padStart(2,'0');
+      counter.textContent='Core '+id;
+      label.querySelector('span').textContent=load+'% load';
+      label.querySelector('b').textContent=temp+' °C';
+      pointer.querySelector('path').setAttribute('d','M'+x+' '+y+' L'+Math.min(490,x+(y-54)*.78)+' 54 H516');
+      pointer.querySelector('g').setAttribute('transform','translate('+x+' '+y+')');
+      canvas.setAttribute('aria-valuenow',i);
+      const description='Sample core '+id+', '+temp+' degrees Celsius, '+load+'% load';
+      canvas.setAttribute('aria-valuetext',description);
+      counter.setAttribute('aria-label',description);
+    }
+    canvas.tabIndex=0;
+    canvas.setAttribute('role','slider');
+    canvas.setAttribute('aria-valuemin','0');
+    canvas.setAttribute('aria-valuemax','15');
+    canvas.setAttribute('aria-label','Sample processor core');
+    canvas.addEventListener('keydown',event=>{
+      const dest={ArrowLeft:selected-1,ArrowRight:selected+1,ArrowUp:selected+1,
+        ArrowDown:selected-1,Home:0,End:15}[event.key];
+      if (dest===undefined) return;
+      event.preventDefault();
+      select(Math.max(0,Math.min(15,dest)));
+    });
+    document.querySelector('#prev-core').addEventListener('click',()=>select(selected-1));
+    document.querySelector('#next-core').addEventListener('click',()=>select(selected+1));
+    options.hidden=false;
+    select(5);
+
     function scatter(event) {
       const rect = canvas.getBoundingClientRect();
-      blow((event.clientX-rect.left)*700/rect.width, (event.clientY-rect.top)*510/rect.height,
-           92, event.type === 'pointerdown' ? 38 : 14);
+      const x=(event.clientX-rect.left)*700/rect.width, y=(event.clientY-rect.top)*510/rect.height;
+      let closest=-1, distance=49;
+      centres.forEach(([u,v],i)=>{
+        const d=Math.hypot(x-u,(y-v)*1.64);
+        if (d<distance) { closest=i; distance=d; }
+      });
+      if (closest>=0) select(closest);
+      // Skip empty corners of the canvas entirely on idle pointer passes.
+      if (!tick && Math.abs(x-350)/420 + Math.abs(y-247)/317 > 1.12) return;
+      blow(x,y,84,event.type==='pointerdown'?34:13);
     }
     function preference() {
       button.hidden = paused();
@@ -244,10 +321,11 @@
     canvas.addEventListener('pointerleave', () => { previous = null; });
     button.addEventListener('click', () => {
       previous = null;
+      board.classList.add('burst');
       blow(340, 201, 267, 64);
     });
     document.addEventListener('motionchange', preference);
-    new IntersectionObserver(([entry]) => {
+    if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting && tick) settle();
     }).observe(canvas);
     preference();

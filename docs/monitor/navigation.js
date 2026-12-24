@@ -48,10 +48,13 @@
     if (link) openTarget(link.hash);
   });
 
-  if (!targets.length) return;
+  const lineBar=document.querySelector('.reading-line');
   let pending = false;
   function updateLink() {
     pending = false;
+    const distance=document.documentElement.scrollHeight-innerHeight;
+    const fraction=distance>0 ? Math.min(1,Math.max(0,scrollY/distance)) : 0;
+    lineBar.style.transform='scaleX('+fraction+')';
     let active = -1;
     const line = Math.min(innerHeight * .38, 280);
     targets.forEach((section,i) => {
@@ -70,5 +73,6 @@
   }
   addEventListener('scroll', queue, {passive:true});
   addEventListener('resize', queue);
+  if ('ResizeObserver' in window) new ResizeObserver(queue).observe(document.body);
   updateLink();
 })();
