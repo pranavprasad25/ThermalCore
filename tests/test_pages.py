@@ -39,7 +39,7 @@ frame.onload = async () => {
       await wait(90);
       const viewport = d.documentElement.clientWidth;
       assert(d.documentElement.scrollWidth <= viewport + 1, 'Overflow '+width);
-      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark','#elapsed','.bar','.closing .primary']) {
+      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark','#elapsed','.bar','.closing .primary','.signature','.trace','#status']) {
         const b = $(sel).getBoundingClientRect();
         assert(b.right <= viewport + 1 && b.left>=0, sel+' out of bounds at '+width);
       }
@@ -81,40 +81,60 @@ frame.onload = async () => {
     $('#scatter').click();
     assert($('.disturbed'), 'Scatter did not respond');
     const stage = $('.assembly');
-    const range = () => Number(stage.getAttribute('aria-valuenow'));
-    const move = (x, y, pointerType='mouse') => {
-      const rect = stage.getBoundingClientRect();
-      stage.dispatchEvent(new PointerEvent('pointermove',{
-        bubbles:true, pointerType, clientX:rect.x+x*rect.width, clientY:rect.y+y*rect.height
-      }));
+    const range = () => Number(stage.dataset.separation);
+    const screen = frame.contentWindow;
+    const scroll = async (el,y) => {
+      const target=screen.scrollY+el.getBoundingClientRect().top-y;
+      screen.scrollTo({top:target,behavior:'instant'});
+      screen.dispatchEvent(new Event('scroll'));
+      await wait(120);
     };
-    stage.scrollIntoView({block:'center',behavior:'instant'});
-    frame.contentWindow.dispatchEvent(new Event('scroll'));
-    await wait(180);
-    const model = stage.querySelector('canvas');
-    const ink = () => model.getContext('2d').getImageData(Math.floor(model.width/2),Math.floor(model.height*.42),1,1).data;
-    assert(stage.classList.contains('ready') && ink()[3] === 255 && ink()[0] > 78,'Incomplete lid');
-    assert(stage.getAttribute('role')==='slider' && range()===0, 'Wait for cursor');
-    move(.5,.6);
-    assert(range()>30 && range()<70,'Partial split');
-    move(.97,.1);
-    assert(range()===100,'Fully open');
-    stage.dispatchEvent(new PointerEvent('pointerleave'));
-    frame.contentWindow.dispatchEvent(new Event('scroll'));
-    await wait(140);
-    assert(range()===100, 'Keep pose when idle');
-    $('#explode').click();
-    assert(range()===0,'Reassembly');
-    move(.92,.5,'touch');
-    assert(range()===100,'Touch');
+    assert(!$('#model-hint') && !stage.hasAttribute('role') && $('#explode').hidden,'No drag UI');
+    for (const section of ['.hero','.record','.inside','.guide','.faq','.closing']) {
+      assert($(section+' .word'),'Word motion in '+section);
+    }
+    const chart=$('.trace');
+    for (const width of [1366,390]) {
+      frame.width=width;
+      await wait(100);
+      const figure=$('.drawing');
+      const top=parseFloat(stage.style.top);
+      const travel=parseFloat(figure.style.getPropertyValue('--travel'));
+      assert(travel>180 && top>70,'Scroll space');
+      await scroll(figure,top+travel*.15);
+      assert(range()===0 && stage.classList.contains('ready'),'Closed '+width);
+      await scroll(figure,top-travel*.35);
+      assert(range()>35 && range()<65,'Midpoint '+width+' at '+range());
+      const before=range();
+      stage.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',clientX:1,clientY:1}));
+      await wait(70);
+      assert(range()===before,'Pointer over assembly changed the pose');
+      await scroll(figure,top-travel*.94);
+      assert(range()===100 && Math.abs(stage.getBoundingClientRect().top-top)<3,'Open '+width);
+      await scroll(figure,top+travel*.2);
+      assert(range()===0,'Reverse '+width);
+      assert($('.playback').getBoundingClientRect().right < $('.samples summary').getBoundingClientRect().left,'Player controls overlap');
+    }
     $('#motion-toggle').click();
-    move(.1,.5);
-    assert(range()===100,'Reduced motion');
-    stage.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
-    assert(range()===90,'Arrow key');
+    assert(!$('#explode').hidden && range()===0,'Reduced motion');
     $('#explode').click();
-    assert(range()===0,'Control in reduced motion');
+    await scroll($('.drawing'),200);
+    assert(range()===100,'Manual control');
     $('#enable-motion').click();
+    await scroll($('.signature'),300);
+    const mark=$('.signature');
+    const glyphs=mark.querySelectorAll('text');
+    const bounds=mark.getBoundingClientRect();
+    assert(glyphs.length===11 && mark.textContent==='ThermalCore','Footer');
+    mark.dispatchEvent(new PointerEvent('pointermove',{
+      clientX:bounds.left+bounds.width*.5,clientY:bounds.top+bounds.height*.5
+    }));
+    await wait(100);
+    assert(Number(glyphs[5].style.fontWeight)>730 && Number(glyphs[0].style.fontWeight)<500,'Local boldness');
+    mark.dispatchEvent(new PointerEvent('pointerleave'));
+    await wait(100);
+    assert(Number(glyphs[5].style.fontWeight)===420,'Reset weight');
+    assert(chart.querySelector('#source-area').getAttribute('d').includes('L600'),'Area fill');
     assert(!$('#gravity, #playground, .wipe, .blueprint'),'Retired interactions');
     $('#play').click();
     assert($('.running') && $('#elapsed').textContent==='0.00 s','Player');
@@ -154,7 +174,7 @@ def test_pages_in_chrome(tmp_path):
         try:
             result = subprocess.run([
                 CHROME, "--headless", "--no-first-run", "--disable-background-networking",
-                "--window-size=1800,1100", "--virtual-time-budget=4000",
+                "--window-size=1800,1100", "--virtual-time-budget=8500",
                 f"--user-data-dir={tmp_path / 'profile'}", "--dump-dom",
                 f"http://127.0.0.1:{server.server_port}/check.html"
             ], capture_output=True, text=True, encoding="utf8", errors="replace", timeout=60)
@@ -202,26 +222,77 @@ def test_release_refreshes_both_downloads(tmp_path, monkeypatch):
     assert new['sha256'] in html
 
 
-# Integration check for the published version. This stays on the review branch.
-def test_public_build():
-    import hashlib
-    import json
-    import urllib.request
+@pytest.mark.skipif(not CHROME, reason="Requires Chrome or Edge")
+def test_check_screens(tmp_path, capsys):
+    import sys
 
-    base = "https://pranavprasad25.github.io/ThermalCore/"
-    revision = "7036fba34be7380fb14748b29a58e4b8971f8ec0"
-    for name in ("index.html", "security.html", "404.html", "monitor/site.css",
-                 "monitor/chip.js", "monitor/replay.js", "monitor/navigation.js",
-                 "monitor/package.js", "monitor/site.js", "monitor/bend.svg",
-                 "monitor/download.svg", "monitor/thermalcore-preview.jpg",
-                 "monitor/Geist.woff2", "monitor/Geist-OFL.txt", "packs/catalog.json"):
-        url = base + ("" if name == "index.html" else name) + "?v=" + revision
-        with urllib.request.urlopen(url, timeout=25) as response:
-            assert response.status == 200
-            if name.endswith(('.jpg','.woff2')):
-                assert response.read() == (PAGES / name).read_bytes()
-            else:
-                assert response.read().decode("utf8").splitlines() == (PAGES / name).read_text(encoding="utf8").splitlines(), name
-    latest = json.loads((PAGES / "packs/catalog.json").read_text(encoding="utf8"))["packs"][-1]
-    with urllib.request.urlopen(base + "packs/" + latest["file"], timeout=30) as response:
-        assert hashlib.sha256(response.read()).hexdigest() == latest["sha256"]
+    site = tmp_path / "preview"
+    site.mkdir()
+    shutil.copytree(PAGES / "monitor", site / "monitor")
+    shutil.copy(PAGES / "index.html", site)
+    shutil.copy(PAGES / "security.html", site)
+    (site / "pack.html").write_text("""<!doctype html><body><img src="review.png">
+    <script>const img = document.querySelector('img');
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      const scale = Number(location.search.slice(1));
+      c.width = img.width*scale;
+      c.height = img.height*scale;
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      document.body.innerText = c.toDataURL('image/jpeg',img.width===1200 ? .84 : .78);
+    };</script></body>""", encoding="utf8")
+    (site / "review.html").write_text("""<!doctype html><style>
+    body {margin:0; background:#444}iframe {border:none;display:block} .phone {display:flex;gap:4px;}
+    </style><body>
+    <script>
+    const mobile = location.search.includes('mobile');
+    if(mobile) document.body.className='phone';
+    for(const id of ['recording','model','footer']) {
+      const frame=document.createElement('iframe');
+      frame.width=mobile?390:1320;
+      frame.height=mobile?1040:850;
+      frame.src='index.html';
+      frame.onload=()=>setTimeout(()=>{
+        const d=frame.contentDocument;
+        d.querySelector('#enable-motion').click();
+        const w=frame.contentWindow;
+        const target=d.querySelector(id==='footer'?'footer':id==='recording'?'#recording':'.drawing');
+        const top=target.getBoundingClientRect().top;
+        const position=id==='model'?top-parseFloat(d.querySelector('.assembly').style.top)+parseFloat(target.style.getPropertyValue('--travel'))*.92:top-90;
+        w.scrollTo({top:position,behavior:'instant'});
+        if(id==='footer'){
+          const mark=d.querySelector('.signature');
+          const r=mark.getBoundingClientRect();
+          mark.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width*.66,clientY:r.top+r.height/2}));
+        }
+      },240);
+      document.body.append(frame);
+    }
+    </script></body>""", encoding="utf8")
+    handler = partial(SimpleHTTPRequestHandler, directory=site)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        def snap(label, name, w, h, zoom):
+            path = tmp_path / (label+'.png')
+            subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
+                            "--hide-scrollbars", f"--window-size={w},{h}", "--force-device-scale-factor=1",
+                            "--virtual-time-budget=3200", f"--user-data-dir={tmp_path / 'snapshot'}",
+                            f"--screenshot={path}", f"http://127.0.0.1:{server.server_port}/{name}"],
+                           check=True, timeout=45, capture_output=True)
+            shutil.copy(path, site / "review.png")
+            result = subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
+                                     "--virtual-time-budget=1500", f"--user-data-dir={tmp_path / label}",
+                                     "--dump-dom", f"http://127.0.0.1:{server.server_port}/pack.html?{zoom}"],
+                                    check=True, timeout=45, capture_output=True)
+            data = result.stdout.decode('utf8').split('data:image/jpeg;base64,')[1].split('<')[0].strip()
+            with capsys.disabled():
+                for i in range(0, len(data), 4096):
+                    print("TC_"+label+" "+data[i:i+4096])
+        try:
+            if sys.version_info.minor == 13:
+                snap("WIDE", "review.html", 1320, 2550, .80)
+                snap("PHONE", "review.html?mobile", 1178, 1040, 1)
+        finally:
+            server.shutdown()
+            thread.join()

@@ -14,8 +14,11 @@
   const y = celsius => (62-celsius)*12;
   const line = col => frames.map(([time,...rest],i) =>
     (i ? 'L' : 'M') + x(time).toFixed(2) + ' ' + y(rest[col-1])).join(' ');
-  $('#source-line').setAttribute('d', line(2));
-  $('#dest-line').setAttribute('d', line(3));
+  for (const [name,col] of [['source',2],['dest',3]]) {
+    const path = line(col);
+    $('#'+name+'-line').setAttribute('d',path);
+    $('#'+name+'-area').setAttribute('d',path+' L600 168H0Z');
+  }
   seek.max = last;
   let index = Number(seek.value);
   let timer = 0;
@@ -42,7 +45,8 @@
   }
   function control(label, running) {
     root.classList.toggle('running',running);
-    play.querySelector('span').textContent = label;
+    play.setAttribute('aria-label',label);
+    play.title = label;
     play.querySelector('path').setAttribute('d',running?'M4 3h4v14H4zM12 3h4v14h-4z':'M5 2v16l12-8Z');
   }
   function stop() {
@@ -76,5 +80,6 @@
     if (document.hidden && timer) stop();
   });
   show(index);
-  chart.hidden = play.hidden = false;
+  control('Play recording',false);
+  chart.hidden = $('.playback').hidden = false;
 })();
