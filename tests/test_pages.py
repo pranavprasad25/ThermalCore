@@ -170,11 +170,33 @@ def test_replay_matches_recording():
             for row in re.findall(r'<tr>(.*?)</tr>', rows)] == expected
 
 
+
+def test_release_refreshes_both_downloads(tmp_path, monkeypatch):
+    import importlib.util
+    import json
+
+    spec = importlib.util.spec_from_file_location("release_packs", PAGES.parent / 'windows/packs.py')
+    packs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(packs)
+    copies = tmp_path / "docs"
+    (copies / "packs").mkdir(parents=True)
+    shutil.copy(PAGES / "index.html", copies)
+    monkeypatch.setattr(packs, 'ROOT', tmp_path)
+    monkeypatch.setattr(packs, 'PACKS', copies / 'packs')
+    monkeypatch.setattr(packs, 'CATALOG', copies / 'packs/catalog.json')
+    catalog = json.loads((PAGES / 'packs/catalog.json').read_text(encoding='utf8'))
+    packs.render(catalog)
+    assert (copies / 'index.html').read_text(encoding='utf8') == (PAGES / 'index.html').read_text(encoding='utf8')
+    new = dict(catalog['packs'][-1], file='next.zip', number=100, sha256='a'*64)
+    catalog['packs'].append(new)
+    packs.render(catalog)
+    html = (copies / 'index.html').read_text(encoding='utf8')
+    assert html.count('class="primary" href="packs/next.zip"') == 2
+    assert new['sha256'] in html
+
+
 @pytest.mark.skipif(not CHROME, reason="Requires Chrome or Edge")
 def test_check_screens(tmp_path, capsys):
-    import base64
-    from io import BytesIO
-    from PIL import Image
     import sys
 
     site = tmp_path / "preview"
@@ -193,6 +215,16 @@ def test_check_screens(tmp_path, capsys):
     </style><section>{brand}<h1>Find the cores<br>running hot<span style="color:#ff702e">.</span></h1>
     <p class="label"><i></i>CPU monitor for Windows x64</p></section><aside>{board}</aside>
     <button id="scatter" hidden></button><script src="monitor/chip.js"></script>"""
+    (site / "pack.html").write_text("""<!doctype html><body><img src="review.png">
+    <script>const img = document.querySelector('img');
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      const scale = Number(location.search.slice(1));
+      c.width = img.width*scale;
+      c.height = img.height*scale;
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      document.body.innerText = c.toDataURL('image/jpeg',img.width===1200 ? .9 : .78);
+    };</script></body>""", encoding="utf8")
     (site / 'share.html').write_text(share, encoding='utf8')
     handler = partial(SimpleHTTPRequestHandler, directory=site)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -205,20 +237,18 @@ def test_check_screens(tmp_path, capsys):
                             "--virtual-time-budget=1800", f"--user-data-dir={tmp_path / 'snapshot'}",
                             f"--screenshot={path}", f"http://127.0.0.1:{server.server_port}/{name}"],
                            check=True, timeout=45, capture_output=True)
-            buf = BytesIO()
-            with Image.open(path) as pic:
-                pic = pic.convert("RGB")
-                if zoom != 1:
-                    pic.thumbnail((int(w*zoom),int(h*zoom)))
-                pic.save(buf, format="JPEG", quality=90 if label=='SHARE' else 79)
-            data = base64.b64encode(buf.getvalue()).decode("ascii")
+            shutil.copy(path, site / "review.png")
+            result = subprocess.run([CHROME, "--headless", "--no-first-run", "--disable-background-networking",
+                                     "--virtual-time-budget=1500", f"--user-data-dir={tmp_path / label}",
+                                     "--dump-dom", f"http://127.0.0.1:{server.server_port}/pack.html?{zoom}"],
+                                    check=True, timeout=45, capture_output=True)
+            data = result.stdout.decode('utf8').split('data:image/jpeg;base64,')[1].split('<')[0].strip()
             with capsys.disabled():
                 for i in range(0, len(data), 4096):
                     print("TC_"+label+" "+data[i:i+4096])
         try:
             if sys.version_info.minor == 13:
                 snap("WIDE", "index.html", 1366, 3680, .75)
-            else:
                 snap("SHARE", "share.html", 1200, 630, 1)
                 snap("MOBILE", "index.html", 390, 1750, 1)
         finally:
