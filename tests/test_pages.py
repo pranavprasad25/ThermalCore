@@ -287,3 +287,29 @@ def test_release_refreshes_both_downloads(tmp_path, monkeypatch):
     html = (copies / 'index.html').read_text(encoding='utf8')
     assert html.count('class="primary" href="packs/next.zip"') == 2
     assert new['sha256'] in html
+
+
+# Integration check for the published version. This stays on the review branch.
+def test_public_build():
+    import hashlib
+    import json
+    import urllib.request
+
+    base = "https://pranavprasad25.github.io/ThermalCore/"
+    revision = "bb7e2cf452db7b745eb770a386ff36d0a8ca833a"
+    for name in ("index.html", "security.html", "404.html", "monitor/site.css",
+                 "monitor/chip.js", "monitor/replay.js", "monitor/navigation.js",
+                 "monitor/package.js", "monitor/type.js", "monitor/site.js", "monitor/bend.svg",
+                 "monitor/download.svg", "monitor/thermalcore-preview.jpg",
+                 "monitor/thermalcore.ico", "monitor/Geist.woff2", "monitor/Geist-OFL.txt", "packs/catalog.json"):
+        query = "5" if name.endswith((".js", ".css")) else revision
+        url = base + ("" if name == "index.html" else name) + "?v=" + query
+        with urllib.request.urlopen(url, timeout=25) as response:
+            assert response.status == 200
+            if name.endswith(('.jpg','.woff2','.ico')):
+                assert response.read() == (PAGES / name).read_bytes()
+            else:
+                assert response.read().decode("utf8").splitlines() == (PAGES / name).read_text(encoding="utf8").splitlines(), name
+    latest = json.loads((PAGES / "packs/catalog.json").read_text(encoding="utf8"))["packs"][-1]
+    with urllib.request.urlopen(base + "packs/" + latest["file"], timeout=30) as response:
+        assert hashlib.sha256(response.read()).hexdigest() == latest["sha256"]
