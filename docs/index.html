@@ -2,25 +2,41 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0d0e10">
-  <meta name="description" content="Track CPU temperatures, load and clock speeds from the Windows tray. See when Windows moves a busy thread to a cooler core. Free and open source for Windows x64.">
-  <title>ThermalCore — CPU monitoring and thread placement for Windows</title>
+  <meta name="theme-color" content="#000000">
+  <title>ThermalCore | CPU temperature and thread monitoring for Windows</title>
+  <meta name="description" content="See which CPU cores run hot during builds and renders. Track temperature, load, clock speed and confirmed thread moves from the Windows tray. Free for Windows x64.">
+  <link rel="canonical" href="https://pranavprasad25.github.io/ThermalCore/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ThermalCore">
+  <meta property="og:title" content="ThermalCore | CPU temperature and thread monitoring for Windows">
+  <meta property="og:description" content="See which CPU cores run hot during builds and renders. Track temperature, load, clock speed and confirmed thread moves from the Windows tray. Free for Windows x64.">
+  <meta property="og:url" content="https://pranavprasad25.github.io/ThermalCore/">
+  <meta property="og:image" content="https://pranavprasad25.github.io/ThermalCore/monitor/thermalcore-preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ThermalCore CPU monitor with a particle heat map highlighting a hot core">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" as="font" href="monitor/Geist.woff2" type="font/woff2" crossorigin>
   <link rel="icon" href="monitor/thermalcore.ico">
-  <link rel="stylesheet" href="monitor/site.css">
-  <script src="monitor/site.js" defer></script>
+  <link rel="stylesheet" href="monitor/site.css?v=3">
+  <script src="monitor/navigation.js" defer></script>
+  <script src="monitor/site.js?v=3" defer></script>
+  <script src="monitor/replay.js" defer></script>
   <script src="monitor/chip.js" defer></script>
   <script src="monitor/package.js" defer></script>
 </head>
 <body>
+<a class="skip" href="#content">Skip to content</a>
 <header class="mast">
-  <div class="wrap">
-    <a class="wordmark" href="./"><img src="monitor/thermalcore.ico" width="33" height="33" alt="">ThermalCore</a>
-    <nav aria-label="Main navigation">
+  <div class="bar">
+    <a class="wordmark" href="./"><img src="monitor/thermalcore.ico" width="32" height="32" alt="">ThermalCore</a>
+    <nav id="navigation" aria-label="Main navigation">
+      <a href="#recording">Lab replay</a>
       <a href="#model">How it works</a>
-      <a href="#guide">Setup guide</a>
+      <a href="#guide">Setup</a>
       <a href="#faq">FAQ</a>
       <a href="security.html">Security</a>
     </nav>
@@ -30,19 +46,22 @@
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39l-.01-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.93-.89-1.18-.89-1.18-.73-.49.05-.48.05-.48.8.05 1.23.82 1.23.82.71 1.22 1.87.87 2.33.67.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.55.74.55 1.49l-.01 2.2c0 .22.14.46.55.38A8 8 0 0 0 8 0Z"/></svg>
         <span>GitHub ↗</span>
       </a>
+      <button type="button" id="menu" aria-controls="navigation" aria-expanded="false" aria-label="Open menu" hidden>
+        <span></span><span></span>
+      </button>
     </div>
   </div>
 </header>
-<main>
-  <section class="hero wrap" aria-labelledby="title">
+<main id="content">
+  <section class="hero wrap" id="download" aria-labelledby="title">
     <div class="intro">
-      <p class="label"><i></i>Open source &nbsp;/&nbsp; Windows x64</p>
-      <h1 id="title">See your CPU<br>under load<span>.</span></h1>
-      <p class="lede">Track temperature, load and clock speed from the Windows tray. When a core stays hot, ThermalCore can ask Windows to move a busy thread to a cooler one.</p>
+      <p class="label"><i></i>Windows x64 <span aria-hidden="true">/</span> Free and open source</p>
+      <h1 id="title"><span>Find the cores</span> <span>running hot<b>.</b></span></h1>
+      <p class="lede">During a build or render, see CPU temperature, load and clock speed in your Windows tray. ThermalCore can suggest a cooler core and show you when Windows moves the thread.</p>
       <!-- current-pack -->
-<a class="primary" href="packs/thermalcore-pack-7.zip">Download ThermalCore · Pack 7</a>
-<p class="filemeta">Windows x64 · Installer 3.1.1 · <a href="packs/catalog.json">SHA-256 checksums</a></p>
-<details class="verify"><summary>Verify this download</summary><p>Before extracting the ZIP, open PowerShell in your download folder and run</p><pre><code>Get-FileHash .\thermalcore-pack-7.zip -Algorithm SHA256</code></pre><p>The result must match this SHA-256 value. If it differs, discard the file.</p><code class="digest">d531f4a48d1737e3af95654b30fb6c717e0af976cfb9231107aad9a5321e1c30</code><p><a href="security.html">Installer trust, privacy and licenses</a></p></details>
+<a class="primary" href="packs/thermalcore-pack-7.zip">Download for Windows</a>
+<p class="filemeta">Pack 7 · Installer 3.1.1 · <a href="packs/catalog.json">Checksums</a></p>
+<details class="verify"><summary>Verify the ZIP before installing</summary><p>Before extracting the ZIP, open PowerShell in your download folder and run</p><pre><code>Get-FileHash .\thermalcore-pack-7.zip -Algorithm SHA256</code></pre><p>The result must match this SHA-256 value. If it differs, discard the file.</p><code class="digest">d531f4a48d1737e3af95654b30fb6c717e0af976cfb9231107aad9a5321e1c30</code><p><a href="security.html">Installer trust, privacy and licenses</a></p></details>
 <!-- /current-pack -->
     </div>
     <figure class="map">
@@ -118,56 +137,82 @@
         <span class="probe">Core 04 &nbsp;<b>88 °C</b></span>
       </div>
       <figcaption>
-        <span class="scale">Cool <i></i> Hot</span>
+        <span class="scale">Sample <i></i> 88 °C</span>
         <button type="button" id="scatter" hidden>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 2l13 9-6 .4-3.3 5.2z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Scatter particles
         </button>
       </figcaption>
     </figure>
   </section>
-  <section class="trace" aria-label="Example of a thread handoff">
-    <div class="wrap">
-      <div class="player">
-        <button type="button" id="play" aria-label="Play example handoff" hidden>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3v14l11-7z" fill="currentColor"/></svg>
-        </button>
-        <div><span class="caption">Sample handoff</span>
-        <p id="status" aria-live="polite">Two P-cores during a build</p></div>
+  <section id="recording" class="record" aria-labelledby="record-title">
+    <div class="wrap split">
+      <div class="intro-record">
+        <p class="label"><i></i>Lab replay <span aria-hidden="true">/</span> Intel Core i7‑13620H</p>
+        <h2 id="record-title" class="statement">Follow the heat<br>from core to core.</h2>
+        <p>At 5.51 seconds, the test moved one thread from CPU 2 to CPU 4. On the next reading, the first core was 7 °C cooler and the second was 5 °C warmer.</p>
+        <p class="method">This earlier laptop experiment used Core Temp and a scheduled move. It shows how heat can shift, without predicting a cooling gain for your PC.</p>
+        <a class="evidence" href="https://github.com/pranavprasad25/ThermalCore/blob/29bd44000a24b29f5a48f0fdd7057d207745e58c/examples/traces/windows-i7-13620h-migration.csv">Inspect the original recording ↗</a>
       </div>
-      <div class="plot hot">
-        <div><span class="caption">Core 04</span><strong>88 °C</strong></div>
-        <svg viewBox="0 0 180 54" preserveAspectRatio="none" aria-label="Source core at 92% load" role="img">
-          <path d="M0 40 6 38 10 40 18 32 24 35 31 29 38 34 43 31 48 33 54 18 59 22 65 12 68 11 74 21 80 20 83 26 90 18 94 28 98 17 104 19 111 8 116 13 121 5 126 9 133 8 138 14 146 8 153 12 160 6 167 10 172 7 180 9"/>
-        </svg>
-        <span>92% load</span>
-      </div>
-      <div class="transfer" aria-hidden="true"><i></i></div>
-      <div class="plot cool">
-        <div><span class="caption">Core 07</span><strong>64 °C</strong></div>
-        <svg viewBox="0 0 180 54" preserveAspectRatio="none" aria-label="Receiving core at 21% load" role="img">
-          <path d="M0 31 5 33 8 30 16 37 22 35 29 36 35 28 40 31 46 29 51 36 57 36 63 39 70 34 76 36 82 32 88 37 93 33 100 36 107 34 112 29 119 36 124 33 131 37 138 35 144 40 149 36 155 37 160 32 166 37 173 35 180 38"/>
-        </svg>
-        <span>21% load</span>
-      </div>
+      <figure class="trace" aria-label="Temperature replay of thread 10320">
+        <figcaption class="trace-bar">
+          <span>Thread 10320</span><span id="status" role="status">CPU 2 → CPU 4</span>
+        </figcaption>
+        <div class="readouts">
+          <div class="plot hot"><span>CPU 2</span><b id="first">57.5 °C</b></div>
+          <div class="plot cool"><span>CPU 4</span><b id="second">54.5 °C</b></div>
+          <output id="elapsed" for="seek">5.51 s</output>
+        </div>
+        <div class="chart" hidden>
+          <div class="ticks" aria-hidden="true"><span>62 °C</span><span>55 °C</span><span>48 °C</span></div>
+          <div class="plot-area">
+            <svg viewBox="0 0 600 168" preserveAspectRatio="none" aria-hidden="true">
+              <path class="guides" d="M0 0H600 M0 84H600 M0 168H600 M300 0V168"/>
+              <path class="hot" id="source-line"/>
+              <path class="cool" id="dest-line"/>
+              <path id="time-marker" d="M0 0V168"/>
+            </svg>
+            <i class="hot"></i><i class="cool"></i>
+            <input id="seek" type="range" min="0" max="10" step="1" value="5" aria-label="Select recorded sample">
+            <div class="axis" aria-hidden="true"><span>0 s</span><span>Move · 5.51 s</span><span>11.02 s</span></div>
+          </div>
+        </div>
+        <div class="transport">
+          <button id="play" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2v16l12-8Z"/></svg><span>Play recording</span></button>
+          <details class="samples"><summary>Sample data</summary>
+            <table>
+              <caption>Recorded temperatures by logical processor</caption>
+              <thead><tr><th>Time (s)</th><th>Worker CPU</th><th>CPU 2 (°C)</th><th>CPU 4 (°C)</th></tr></thead>
+              <tbody>
+              <tr><td>0.000</td><td>2</td><td>50.5</td><td>50.5</td></tr>
+              <tr><td>1.103</td><td>2</td><td>54.5</td><td>53.5</td></tr>
+              <tr><td>2.204</td><td>2</td><td>58.5</td><td>51.5</td></tr>
+              <tr><td>3.305</td><td>2</td><td>58.5</td><td>48.5</td></tr>
+              <tr><td>4.406</td><td>2</td><td>56.5</td><td>49.5</td></tr>
+              <tr><td>5.507</td><td>4</td><td>57.5</td><td>54.5</td></tr>
+              <tr><td>6.608</td><td>4</td><td>50.5</td><td>59.5</td></tr>
+              <tr><td>7.709</td><td>4</td><td>49.5</td><td>57.5</td></tr>
+              <tr><td>8.811</td><td>4</td><td>52.5</td><td>60.5</td></tr>
+              <tr><td>9.912</td><td>4</td><td>49.5</td><td>57.5</td></tr>
+              <tr><td>11.022</td><td>4</td><td>50.5</td><td>50.5</td></tr>
+              </tbody>
+            </table>
+          </details>
+        </div>
+      </figure>
     </div>
   </section>
   <section class="inside" id="model" aria-labelledby="how-title">
-    <div class="wrap">
+    <div class="wrap split">
       <div class="explain">
         <p class="label"><i></i>How it works</p>
-        <h2 id="how-title">What makes a <br>thread move?</h2>
-        <article>
-          <h3>First, rule out a spike.</h3>
-          <p>In this example, Core 04 hits 88 °C at 92% load. ThermalCore waits for two seconds of sustained heat and at least three readings before it looks for a thread to move.</p>
-        </article>
-        <article>
-          <h3>Find room on a matching core.</h3>
-          <p>Core 07 is another P-core. At 64 °C and 21% load, it’s 24 °C cooler and 71 percentage points less busy. ThermalCore checks both hardware threads and takes a fresh reading.</p>
-        </article>
-        <article>
-          <h3>Check what Windows did.</h3>
-          <p>ThermalCore suggests a temporary ideal processor. Windows decides where the thread runs. The tray reports a handoff only after a second trace confirms it on Core 07.</p>
-        </article>
+        <h2 id="how-title">When should a <br>thread move?</h2>
+        <p class="prose">A busy core hits 88 °C while another sits at 64 °C. Here’s how ThermalCore handles that example with individual core sensors.</p>
+        <ol class="decisions">
+          <li><h3>Wait out the spike</h3><p>Above 85 °C, a core needs at least 45% load. ThermalCore waits for two seconds of sustained activity and at least three readings.</p></li>
+          <li><h3>Check the other core</h3><p>At 21% load, the second core has room. ThermalCore checks the performance class, available threads and fresh readings before suggesting a move.</p></li>
+          <li><h3>Confirm the handoff</h3><p>Windows chooses where the thread runs. A second trace has to see it on the new core before the tray reports a handoff.</p></li>
+        </ol>
+        <a class="more" href="#thresholds">See all scheduling rules ↓</a>
       </div>
       <figure class="drawing">
         <div class="assembly" aria-label="Processor layer separation" aria-describedby="model-hint">
@@ -195,7 +240,7 @@
           </svg>
         </div>
         <h3>Extract the pack</h3>
-        <p>Quit any older copy in the tray. <a href="#title">Download the ZIP</a> and choose <b>Extract All</b>. Keep the setup script and installer in the same folder.</p>
+        <p>Quit any older copy in the tray. Choose <b>Extract All</b> on the downloaded ZIP so the setup script and installer stay together.</p>
       </article>
       <article>
         <div class="diagram"><span>02</span>
@@ -206,7 +251,7 @@
           </svg>
         </div>
         <h3>Run Setup.cmd</h3>
-        <p>Setup needs administrator approval. On first install it can download and verify the signed PawnIO sensor driver. The ThermalCore installer itself is unsigned. <a href="security.html">Check before installing</a>.</p>
+        <p>Setup asks for administrator approval. The first install can download the signed PawnIO sensor driver. ThermalCore’s own installer is unsigned. <a href="security.html">Review permissions</a>.</p>
       </article>
       <article>
         <div class="diagram"><span>03</span>
@@ -217,7 +262,7 @@
           </svg>
         </div>
         <h3>Start monitoring</h3>
-        <p>Click the tray logo and choose <b>Yes</b>. Close the panel while your build runs, then reopen it to see the last confirmed move. Choose <b>Stop monitoring</b> to end the session.</p>
+        <p>Click the tray logo and choose <b>Yes</b>. Close the panel during your build. Reopen it to see the last handoff or choose <b>Stop monitoring</b>.</p>
       </article>
     </div>
   </section>
@@ -230,14 +275,14 @@
       <p>Supported Ryzen Zen processors (families 17h–1Ah) report one CPU control temperature, Tctl. It can include a model-specific offset. Windows provides load and clock estimates per physical core on both platforms.</p>
       <p>ThermalCore supports one socket and one Windows processor group with up to 64 logical CPUs. Two SMT threads on a physical core share one row.</p>
     </details>
-    <details><summary>What are the exact thresholds?</summary>
+    <details id="thresholds"><summary>What are the exact thresholds?</summary>
       <p>Each busy core has its own timer. ThermalCore needs at least three readings. The current temperature determines which check applies.</p>
       <ul>
-        <li><b>Above 85 °C on one core</b> requires two seconds and at least 45% load.</li>
-        <li><b>Above 80 °C through 85 °C</b> requires three seconds, at least 70% load (45% with SMT) and either a 10 °C gap or a clock at least 20% faster than the receiver.</li>
-        <li><b>Above 85 °C on a CPU-wide sensor</b> requires seven seconds and at least 70% load on the source. Both cores must share a last-level cache. A single sensor can’t identify a cooler core.</li>
+        <li><b>Above 85 °C on one core</b> requires two seconds and at least 45% load.</li>
+        <li><b>Above 80 °C through 85 °C</b> requires three seconds, at least 70% load (45% with SMT) and either a 10 °C gap or a clock at least 20% faster than the receiver.</li>
+        <li><b>Above 85 °C on a CPU-wide sensor</b> requires seven seconds and at least 70% load on the source. Both cores must share a last-level cache. A single sensor can’t identify a cooler core.</li>
       </ul>
-      <p>The receiver must be in the same performance class, at most 40% busy and at least 25 load points lighter. Neither hardware thread may exceed 60% load. With per-core sensors, the receiver must also be below 80 °C and at least 6 °C cooler.</p>
+      <p>The receiver must be in the same performance class, at most 40% busy and at least 25 load points lighter. Neither hardware thread may exceed 60% load. With per-core sensors, the receiver must also be below 80 °C and at least 6 °C cooler.</p>
     </details>
     <details><summary>Why didn’t a thread move?</summary>
       <p>The app skips the foreground window thread, above-normal priority threads and real-time processes. It checks which processors the thread is allowed to use and leaves the top class alone on CPUs with three or more classes.</p>
@@ -245,18 +290,26 @@
     </details>
     <details><summary>Does my data leave this PC?</summary><p>The monitor processes temperatures and scheduling traces locally. It doesn’t upload readings or keep a history of your work. Initial driver setup and manual update checks can use the network. <a href="security.html">See what connects and when</a>.</p></details>
     <details><summary>How do I update or uninstall?</summary><p>Choose <b>Check for updates</b> in the panel. Each ZIP includes the full installer. Quit the tray app before running the new <code>Setup.cmd</code>.</p><p>To uninstall, choose <b>Quit ThermalCore</b> from the tray, then remove ThermalCore under <b>Settings → Apps → Installed apps</b>. The shared PawnIO driver stays installed separately.</p></details>
-    </div>
-  </section>
-  <section class="wrap archive" aria-labelledby="archive-title">
-    <div><h2 id="archive-title">Previous releases</h2>
-    <p>Older builds retain their original requirements. Use the <a href="#title">latest pack</a> for current fixes.</p></div>
-    <!-- version-archive -->
+    <details class="archive"><summary>Need an earlier version?</summary>
+      <p>These releases keep their original requirements. Use the current pack for the latest fixes.</p>
+      <!-- version-archive -->
 <ul>
 <li><a href="packs/thermalcore-pack-6.zip">ThermalCore 3.1.0 · Windows x64 ZIP</a></li>
 <li><a href="packs/thermalcore-pack-3.zip">ThermalCore 3.0.0 · Windows x64 ZIP</a></li>
 <li><a href="packs/thermalcore-2.2.0.zip">ThermalCore 2.2.0 · Windows x64 ZIP</a></li>
 </ul>
 <!-- /version-archive -->
+    </details>
+    </div>
+  </section>
+  <section class="closing wrap" aria-labelledby="closing-title">
+    <div>
+      <h2 id="closing-title">Check your next build.</h2>
+      <p>Free for Windows x64. Your readings stay on your PC.</p>
+    </div>
+    <!-- download-again -->
+<a class="primary" href="packs/thermalcore-pack-7.zip">Download for Windows</a>
+<!-- /download-again -->
   </section>
 </main>
 <footer><div class="wrap">

@@ -72,28 +72,28 @@ def render(catalog):
         for v in catalog["versions"][:3]
     )
     release = catalog["versions"][0]
-    label = f"ThermalCore · Pack {number}"
+    download = f'<a class="primary" href="packs/{latest["file"]}">Download for Windows</a>'
     version_text = f'Installer {latest["installer_version"]}' if "installer_version" in latest else f"Pack {number}"
     release_link = ""
     if release["through_pack"] == number:
         version = release["version"]
-        label = f"ThermalCore {version}"
         release_link = (
             f' · <a href="https://github.com/pranavprasad25/ThermalCore/releases/tag/v{version}">'
             f'Version {version} release notes</a>'
         )
     sections = {
         "current-pack": (
-            f'<a class="primary" href="packs/{latest["file"]}">Download {label}</a>\n'
-            f'<p class="filemeta">Windows x64 · {version_text} · <a href="packs/catalog.json">SHA-256 checksums</a>'
+            f'{download}\n'
+            f'<p class="filemeta">Pack {number} · {version_text} · <a href="packs/catalog.json">Checksums</a>'
             f'{release_link}</p>\n'
-            f'<details class="verify"><summary>Verify this download</summary>'
+            f'<details class="verify"><summary>Verify the ZIP before installing</summary>'
             f'<p>Before extracting the ZIP, open PowerShell in your download folder and run</p>'
             f'<pre><code>Get-FileHash .\\{latest["file"]} -Algorithm SHA256</code></pre>'
             f'<p>The result must match this SHA-256 value. If it differs, discard the file.</p>'
             f'<code class="digest">{latest["sha256"]}</code>'
             f'<p><a href="security.html">Installer trust, privacy and licenses</a></p></details>'
         ),
+        "download-again": download,
         "version-archive": f"<ul>\n{archive}\n</ul>",
     }
     page = ROOT / "docs" / "index.html"

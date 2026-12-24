@@ -2,6 +2,8 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import csv
+import re
 import shutil
 import subprocess
 import threading
@@ -26,14 +28,44 @@ frame.onload = async () => {
   const wait = ms => new Promise(done => setTimeout(done, ms));
   const assert = (pass, what) => { if (!pass) throw Error(what); };
   try {
-    for (const width of [320,375,414,768,860,1024,1366,1550]) {
+    await d.fonts.ready;
+    assert(d.fonts.check('16px Geist') && [...d.fonts].some(face=>face.status==='loaded'), 'Font loading');
+    assert($('.primary').getAttribute('href')===$('.closing .primary').getAttribute('href'),'Same ZIP');
+    for(const link of d.querySelectorAll('a[href^="#"]')) {
+      assert(d.getElementById(link.hash.slice(1)), 'Anchor '+link.hash);
+    }
+    for (const width of [320,375,390,414,768,840,860,1024,1181,1366,1550]) {
       frame.width = width;
       await wait(90);
       const viewport = d.documentElement.clientWidth;
       assert(d.documentElement.scrollWidth <= viewport + 1, 'Overflow '+width);
-      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark']) {
+      for (const sel of ['.probe','.primary','.filemeta','.plot.cool','.wordmark','#elapsed','.bar','.closing .primary']) {
         const b = $(sel).getBoundingClientRect();
         assert(b.right <= viewport + 1 && b.left>=0, sel+' out of bounds at '+width);
+      }
+      const cta = $('.primary');
+      assert(cta.getBoundingClientRect().bottom<680 && cta.scrollWidth<=cta.clientWidth+1, 'Download '+width);
+      if (width <= 840) {
+        $('#menu').click();
+        const menuBox = $('#menu').getBoundingClientRect();
+        const logo = $('.wordmark').getBoundingClientRect();
+        assert(menuBox.top <= logo.bottom && menuBox.bottom >= logo.top, 'Menu alignment '+width);
+        assert($('#navigation').getBoundingClientRect().width > viewport * .75, 'Mobile links '+width);
+        $('#menu').click();
+      }
+      if (width===390) {
+        $('#menu').click();
+        assert($('#menu').getAttribute('aria-expanded')==='true' && $('main').inert, 'Mobile menu');
+        assert(d.activeElement===$('#navigation a'), 'Menu focus');
+        d.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+        assert(!d.body.classList.contains('nav-open') && d.activeElement===$('#menu'), 'Close menu');
+        $('#menu').click();
+        $('a[href="#recording"]').click();
+        assert(!$('main').inert && $('#menu').getAttribute('aria-expanded')==='false','Navigation');
+        frame.contentWindow.scrollTo({top:0,behavior:'instant'});
+        $('.verify summary').click();
+        assert($('.verify').open && d.documentElement.scrollWidth<=viewport+1, 'Checksum on mobile');
+        $('.verify summary').click();
       }
       assert($('h1').offsetHeight < parseFloat(getComputedStyle($('h1')).lineHeight)*2.5, 'Headline wraps '+width);
     }
@@ -56,7 +88,7 @@ frame.onload = async () => {
         bubbles:true, pointerType, clientX:rect.x+x*rect.width, clientY:rect.y+y*rect.height
       }));
     };
-    stage.scrollIntoView({block:'center'});
+    stage.scrollIntoView({block:'center',behavior:'instant'});
     frame.contentWindow.dispatchEvent(new Event('scroll'));
     await wait(180);
     const model = stage.querySelector('canvas');
@@ -85,7 +117,21 @@ frame.onload = async () => {
     $('#enable-motion').click();
     assert(!$('#gravity, #playground, .wipe, .blueprint'),'Retired interactions');
     $('#play').click();
-    assert($('.running'), 'Player');
+    assert($('.running') && $('#elapsed').textContent==='0.00 s','Player');
+    $('#play').click();
+    assert(!$('.running'), 'Pause');
+    const input = $('#seek');
+    const seek = i => { input.value=i; input.dispatchEvent(new Event('input')); };
+    seek(5);
+    assert($('#status').textContent.includes('Moved to CPU 4') && $('#first').textContent==='57.5 °C', 'Handoff');
+    seek(6);
+    assert($('#first').textContent==='50.5 °C' && $('#second').textContent==='59.5 °C', 'Sample');
+    seek(10);
+    assert($('#elapsed').textContent==='11.02 s', 'Last reading');
+    $('.samples summary').click();
+    assert($('.samples').open && d.querySelectorAll('tbody tr').length===11,'Raw data');
+    $('.more').click();
+    assert($('#thresholds').open, 'Deep link');
     assert($('.primary').getAttribute('href').startsWith('packs/'), 'Download link');
     document.body.innerText='Pages smoke passed';
   } catch(e) { document.body.innerText = 'Failed: '+e.stack; }
@@ -117,3 +163,40 @@ def test_pages_in_chrome(tmp_path):
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_replay_matches_recording():
+    trace = PAGES.parent / "examples/traces/windows-i7-13620h-migration.csv"
+    with trace.open(encoding="utf8", newline="") as stream:
+        # Use the move event when two readings share a timestamp.
+        samples = {row['elapsed_s']: row for row in csv.DictReader(stream)}
+    cols = ('elapsed_s', 'observed_cpu', 'channel_1_C', 'channel_2_C')
+    expected = [[float(row[key]) for key in cols] for row in samples.values()]
+    html = (PAGES / 'index.html').read_text(encoding="utf8")
+    rows = html.split('<tbody>')[1].split('</tbody>')[0]
+    assert [list(map(float, re.findall(r'<td>(.*?)</td>', row)))
+            for row in re.findall(r'<tr>(.*?)</tr>', rows)] == expected
+
+
+def test_release_refreshes_both_downloads(tmp_path, monkeypatch):
+    import importlib.util
+    import json
+
+    spec = importlib.util.spec_from_file_location("release_packs", PAGES.parent / 'windows/packs.py')
+    packs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(packs)
+    copies = tmp_path / "docs"
+    (copies / "packs").mkdir(parents=True)
+    shutil.copy(PAGES / "index.html", copies)
+    monkeypatch.setattr(packs, 'ROOT', tmp_path)
+    monkeypatch.setattr(packs, 'PACKS', copies / 'packs')
+    monkeypatch.setattr(packs, 'CATALOG', copies / 'packs/catalog.json')
+    catalog = json.loads((PAGES / 'packs/catalog.json').read_text(encoding='utf8'))
+    packs.render(catalog)
+    assert (copies / 'index.html').read_text(encoding='utf8') == (PAGES / 'index.html').read_text(encoding='utf8')
+    new = dict(catalog['packs'][-1], file='next.zip', number=100, sha256='a'*64)
+    catalog['packs'].append(new)
+    packs.render(catalog)
+    html = (copies / 'index.html').read_text(encoding='utf8')
+    assert html.count('class="primary" href="packs/next.zip"') == 2
+    assert new['sha256'] in html
