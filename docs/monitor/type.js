@@ -26,7 +26,8 @@
         if (node.nodeType===Node.TEXT_NODE) {
           const fragment = document.createDocumentFragment();
           for (const token of node.textContent.split(/([ \t\n]+)/)) {
-            if (!token.trim()) fragment.append(token);
+            // Leave trailing punctuation next to inline links and emphasized text.
+            if (!token.trim() || /^[.,!?…]+$/.test(token)) fragment.append(token);
             else {
               const word = document.createElement('span');
               word.className='word';
